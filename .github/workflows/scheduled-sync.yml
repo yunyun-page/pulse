@@ -1,0 +1,84 @@
+name: Scheduled Sync
+
+# Replaces the former Workers cron trigger. Every 15 minutes GitHub runs the
+# same rotation the worker scheduled() handler used to dispatch:
+#   :00 ai/official, :15 hardware/official, :30 ai/rumor, :45 hardware/rumor
+# The sync executes in the runner and writes the store to Cloudflare KV via
+# the REST API (see src/lib/storage.ts), so the Worker itself only serves HTTP.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Target domain (auto = rotate by UTC minute)"
+        type: choice
+        options: [auto, ai, hardware]
+        default: auto
+      track:
+        description: "Target track (auto = rotate by UTC minute)"
+        type: choice
+        options: [auto, official, rumor, all]
+        default: auto
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-scheduled-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync feed store to KV
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve sync target
+        id: target
+        env:
+          INPUT_DOMAIN: ${{ inputs.domain }}
+          INPUT_TRACK: ${{ inputs.track }}
+        run: |
+          domain="${INPUT_DOMAIN:-auto}"
+          track="${INPUT_TRACK:-auto}"
+          if [ "$domain" = "auto" ] || [ "$track" = "auto" ]; then
+            minute=$(date -u +%M)
+            minute=$((10#$minute))
+            if [ "$minute" -ge 45 ]; then
+              auto_domain=hardware; auto_track=rumor
+            elif [ "$minute" -ge 30 ]; then
+              auto_domain=ai; auto_track=rumor
+            elif [ "$minute" -ge 15 ]; then
+              auto_domain=hardware; auto_track=official
+            else
+              auto_domain=ai; auto_track=official
+            fi
+            [ "$domain" = "auto" ] && domain="$auto_domain"
+            [ "$track" = "auto" ] && track="$auto_track"
+          fi
+          echo "domain=$domain" >> "$GITHUB_OUTPUT"
+          echo "track=$track" >> "$GITHUB_OUTPUT"
+          echo "Sync target: domain=$domain track=$track"
+
+      - name: Run sync
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_KV_NAMESPACE_ID: ${{ vars.CLOUDFLARE_KV_NAMESPACE_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: npm run sync -- --domain="${{ steps.target.outputs.domain }}" --track="${{ steps.target.outputs.track }}"

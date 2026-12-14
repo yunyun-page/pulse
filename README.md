@@ -19,15 +19,15 @@
   - **Stage 1 (Canonical URL Matching)**: Strips tracking parameters and normalizes URLs so links shared across multiple feeds merge into `corroboratingSources` rather than creating duplicate cards.
   - **Stage 2 (Gemini Quota-Aware Fallback Chain & Briefing Synthesis)**: Evaluates rumors in unified batches (up to 10 items/batch) via Gemini's quota-aware chain (`gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.5-flash-lite`). Free-tier RPD is 20/day for each premium model and 500/day for Lite, so proactive per-model daily budgets (18/18/18/450), per-model RPM pacing (5 RPM premium, 15 RPM Lite), and KV-persisted daily-quota exhaustion (reset at Pacific midnight) skip spent models before they error. A daily-quota 429 (`quota_exceeded`) falls through to the next model immediately; burst 429s (`rate_limit_exceeded` / `too_many_requests`) back off exponentially and retry the same model. Korean translation is pinned to `gemini-3.5-flash-lite` to preserve premium quota. Clusters overlapping stories across outlets (`duplicateOfId`), upgrades corroborated signals to `Multiple Reports`, and synthesizes each item into a neutral headline, summary bullets, `Core Claim`, `Why It Matters`, `Evidence / Basis`, and `Caveat / Unconfirmed`. (OpenRouter free routing in `src/lib/summarizer.ts` is retained only as a dormant fallback when no Gemini key is configured.)
 - **Live Auto-Sync & Auto-Polling**:
-  - Alternating Cloudflare Workers Cron Trigger (`*/15 * * * *`: `:00` AI Official, `:15` Hardware Official, `:30` AI Rumor Radar, `:45` Hardware Rumor Radar)
+  - GitHub Actions scheduled sync (`*/15 * * * *`: `:00` AI Official, `:15` Hardware Official, `:30` AI Rumor Radar, `:45` Hardware Rumor Radar) writing the store to Cloudflare KV via the REST API
   - Client auto-polling every 5 minutes + on tab visibility return, with live relative timestamps
 
 ## Architecture (Cloudflare Workers + vinext)
 
 - **Runtime**: Next.js App Router on Cloudflare Workers (`vinext` + `@cloudflare/vite-plugin`)
 - **Storage**: Cloudflare KV (`INTELLIGENCE_KV`, key `store:v2`, with local `data/store.json` fallback for CLI runs)
-- **Cron**: `worker/index.ts` delegates HTTP requests to `vinext/server/fetch-handler` and dispatches `runSync({ track })` per cron schedule
-- **CI/CD**: GitHub `main` branch connected to Cloudflare Workers Builds
+- **Worker**: `worker/index.ts` delegates HTTP requests to `vinext/server/fetch-handler` (no cron triggers; scheduling lives in GitHub Actions)
+- **CI/CD**: GitHub Actions — `ci.yml` (verify on push/PR), `deploy.yml` (build + deploy on push to `main`), `scheduled-sync.yml` (15-minute feed sync to KV)
 
 ## Local Development & Deployment
 

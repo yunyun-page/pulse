@@ -9,6 +9,13 @@ function parseDomainArg(): Domain | "all" {
   return "ai";
 }
 
+function parseTrackArg(): "official" | "rumor" | "all" {
+  const arg = process.argv.find((a) => a.startsWith("--track="));
+  const value = arg?.split("=")[1];
+  if (value === "official" || value === "rumor" || value === "all") return value;
+  return "all";
+}
+
 async function main() {
   try {
     process.loadEnvFile?.(".env.local");
@@ -17,6 +24,7 @@ async function main() {
   }
 
   const target = parseDomainArg();
+  const track = parseTrackArg();
   const domains: Domain[] = target === "all" ? ["ai", "hardware"] : [target];
   const evaluator = await getRumorEvaluatorInfo();
 
@@ -25,11 +33,12 @@ async function main() {
       ? evaluator.fallbackModels.join(" -> ")
       : evaluator.model;
     console.log(
-      `[Pulse:${domain}] Starting sync (Rumor eval mode: ${evaluator.mode}, models: ${modelLabel})`
+      `[Pulse:${domain}] Starting sync track=${track} (Rumor eval mode: ${evaluator.mode}, models: ${modelLabel})`
     );
 
     const result = await runSync({
       domain,
+      track,
       useLlm: evaluator.mode !== "rule",
     });
 
