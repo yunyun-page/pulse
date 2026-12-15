@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { APP_BUILD_ID } from "@/lib/build-info";
 import { filterUpdates, isCredibilityFilter, isImportanceFilter } from "@/lib/filter";
 import { getSourcesByDomain } from "@/lib/sources";
-import { readStore } from "@/lib/storage";
-import { getRumorEvaluatorInfo } from "@/lib/summarizer";
+import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -30,7 +29,8 @@ export async function GET(request: NextRequest) {
   const importanceFilter = isImportanceFilter(rawImportance) ? rawImportance : "all";
   const credibilityFilter = isCredibilityFilter(rawCredibility) ? rawCredibility : "all";
 
-  const [store, evaluator] = await Promise.all([readStore(domain), getRumorEvaluatorInfo()]);
+  const store = await readStore(domain);
+  const evaluator = resolveEvaluatorInfo(store);
   const domainSources = getSourcesByDomain(domain);
 
   const filtered = filterUpdates(store.updates, {

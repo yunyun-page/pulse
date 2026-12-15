@@ -117,7 +117,7 @@ function buildRecentRumorContext(
 
 /**
  * Acquire the per-domain sync lock, then run one sync pass.
- * Throwing here is intentional: the cron handler logs and skips the tick.
+ * Throwing here is intentional: the scheduled-sync runner logs and skips the tick.
  */
 export async function runSync(options: RunSyncOptions = {}): Promise<SyncResult> {
   const domain = options.domain ?? "ai";
@@ -303,6 +303,9 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
   );
 
   const evaluatorInfo = await getRumorEvaluatorInfo();
+  // Persisted so the Worker runtime can display the evaluator summary from
+  // KV without holding any LLM provider secrets.
+  store.evaluator = evaluatorInfo;
   const canUseLlm = useLlm && evaluatorInfo.mode !== "rule";
 
   const llmBudgetItems = newRumors.slice(0, maxLlmRumors);

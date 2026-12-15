@@ -7,12 +7,12 @@ export async function getCloudflareEnv(): Promise<Record<string, unknown> | null
   }
 }
 
+/**
+ * Batch-only env lookup (GitHub Actions runner / local CLI sync). The Worker
+ * runtime must not read LLM provider keys: evaluator display info is
+ * persisted into the KV store by the sync runner (see storage.ts).
+ */
 export async function getEnvVar(name: string): Promise<string | undefined> {
-  const cfEnv = await getCloudflareEnv();
-  const cfVal = cfEnv?.[name];
-  if (typeof cfVal === "string" && cfVal.trim()) {
-    return cfVal.trim();
-  }
   const nodeVal = typeof process !== "undefined" ? process.env?.[name] : undefined;
   return typeof nodeVal === "string" && nodeVal.trim() ? nodeVal.trim() : undefined;
 }

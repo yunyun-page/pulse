@@ -9,8 +9,7 @@ import {
   type VendorHubInfo,
 } from "@/lib/seo";
 import { getSourcesByDomain } from "@/lib/sources";
-import { readStore } from "@/lib/storage";
-import { getRumorEvaluatorInfo } from "@/lib/summarizer";
+import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
 import type { Locale } from "@/lib/i18n/config";
 
@@ -39,10 +38,8 @@ export async function FeedPageShell({
   description,
   path,
 }: FeedPageShellProps) {
-  const [store, evaluator] = await Promise.all([
-    readStore(domain),
-    getRumorEvaluatorInfo(),
-  ]);
+  const store = await readStore(domain);
+  const evaluator = resolveEvaluatorInfo(store);
   const clientUpdates = hub
     ? store.updates.filter((item) => item.vendor === hub.vendor)
     : store.updates;

@@ -1,5 +1,5 @@
 import { getCloudflareEnv } from "./env";
-import type { Domain, StoreData } from "./types";
+import type { Domain, EvaluatorInfo, StoreData } from "./types";
 
 function getKvStoreKey(domain: Domain): string {
   return domain === "hardware" ? "store:hw:v2" : "store:v2";
@@ -25,6 +25,25 @@ const DEFAULT_STORE: StoreData = {
   syncLogs: [],
 };
 
+function normalizeEvaluator(raw: unknown): EvaluatorInfo | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const candidate = raw as Partial<EvaluatorInfo>;
+  if (candidate.mode !== "gemini" && candidate.mode !== "openrouter" && candidate.mode !== "rule") {
+    return undefined;
+  }
+  if (typeof candidate.model !== "string" || !candidate.model.trim()) return undefined;
+  const fallbackModels = Array.isArray(candidate.fallbackModels)
+    ? candidate.fallbackModels.filter(
+        (model): model is string => typeof model === "string" && model.trim() !== ""
+      )
+    : undefined;
+  return {
+    mode: candidate.mode,
+    model: candidate.model,
+    ...(fallbackModels?.length ? { fallbackModels } : {}),
+  };
+}
+
 function normalizeStore(parsed: Partial<StoreData> | null | undefined): StoreData {
   if (!parsed || typeof parsed !== "object") {
     return { ...DEFAULT_STORE, snapshots: {}, updates: [], syncLogs: [] };
@@ -35,7 +54,42 @@ function normalizeStore(parsed: Partial<StoreData> | null | undefined): StoreDat
     snapshots:
       parsed.snapshots && typeof parsed.snapshots === "object" ? parsed.snapshots : {},
     syncLogs: Array.isArray(parsed.syncLogs) ? parsed.syncLogs : [],
+    evaluator: normalizeEvaluator(parsed.evaluator),
   };
+}
+
+/** Model shown only for rule-mode fallback; matches the pre-migration default. */
+const FALLBACK_EVALUATOR_MODEL = "gemini-4-hydrogen";
+
+/**
+ * Evaluator summary for Worker runtime display. The sync runner persists the
+ * authoritative value into the store; for stores written before that field
+ * existed, derive it from the newest LLM-evaluated rumor item instead of
+ * reading any LLM provider key at runtime.
+ */
+export function resolveEvaluatorInfo(store: StoreData): EvaluatorInfo {
+  if (store.evaluator) return store.evaluator;
+
+  const rumors = store.updates.filter((item) => item.track === "rumor");
+  const llmItem =
+    rumors.find((item) => item.rumor && item.rumor.evaluatedBy !== "rule") ??
+    rumors.find((item) => item.evaluatedBy !== "rule");
+  if (llmItem) {
+    return {
+      mode: llmItem.rumor?.evaluatedBy ?? llmItem.evaluatedBy,
+      model: llmItem.rumor?.model ?? FALLBACK_EVALUATOR_MODEL,
+    };
+  }
+
+  const firstRumor = rumors[0];
+  if (firstRumor) {
+    return {
+      mode: firstRumor.rumor?.evaluatedBy ?? firstRumor.evaluatedBy,
+      model: firstRumor.rumor?.model ?? FALLBACK_EVALUATOR_MODEL,
+    };
+  }
+
+  return { mode: "rule", model: FALLBACK_EVALUATOR_MODEL };
 }
 
 interface RestKvConfig {

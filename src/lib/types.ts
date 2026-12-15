@@ -160,9 +160,20 @@ export interface SyncResult {
   reports: SyncSourceReport[];
 }
 
+/**
+ * Display-only evaluator summary persisted into the KV store by each sync
+ * run (CI runner), so the Worker runtime never needs LLM provider keys.
+ */
+export interface EvaluatorInfo {
+  mode: EvaluatorMode;
+  model: string;
+  fallbackModels?: string[];
+}
+
 export interface StoreData {
   lastSyncedAt: string | null;
   updates: UpdateItem[];
   snapshots: Record<string, SourceSnapshot>;
   syncLogs: SyncSourceReport[];
+  evaluator?: EvaluatorInfo;
 }

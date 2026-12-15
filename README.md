@@ -49,11 +49,7 @@ npm run build
 npm run deploy
 ```
 
-To enable Gemini evaluation in production:
-
-```bash
-npx wrangler secret put GEMINI_API_KEY
-```
+To enable Gemini evaluation in production, set `GEMINI_API_KEY` (and optionally `OPENROUTER_API_KEY`) as GitHub Actions secrets. The scheduled-sync runner reads them during sync and writes results directly to Cloudflare KV; the Worker itself holds no LLM provider secrets.
 
 To test a manual CLI sync locally (`data/store.json`):
 

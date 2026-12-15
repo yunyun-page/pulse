@@ -3,18 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Domain,
-  EvaluatorMode,
+  EvaluatorInfo,
   LocalizedFields,
   SyncSourceReport,
   UpdateItem,
 } from "@/lib/types";
 
-export type PollStatus = "fresh" | "refreshing" | "error";
+export type { EvaluatorInfo };
 
-export interface EvaluatorInfo {
-  mode: EvaluatorMode;
-  model: string;
-}
+export type PollStatus = "fresh" | "refreshing" | "error";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
 const VISIBILITY_THROTTLE_MS = 30 * 1000;
