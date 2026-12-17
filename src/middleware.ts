@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { resolveRootLocale } from "@/lib/http";
 
 /**
  * Locale resolution: the URL path wins (`/ko/...` → ko, otherwise en) and is
@@ -10,8 +11,7 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname === "/") {
-    const preferred = request.cookies.get("pulse-lang")?.value;
-    const destination = preferred === "ko" ? "/ko/ai" : "/ai";
+    const destination = resolveRootLocale(request.headers.get("cookie")) === "ko" ? "/ko/ai" : "/ai";
     return NextResponse.redirect(new URL(destination, request.url));
   }
 

@@ -17,6 +17,8 @@ export async function GET() {
   const entries: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
     { loc: `${SITE_URL}/ai`, lastmod: aiLastMod, changefreq: "hourly", priority: "1.0" },
     { loc: `${SITE_URL}/compute`, lastmod: hwLastMod, changefreq: "hourly", priority: "0.9" },
+    { loc: `${SITE_URL}/ko/ai`, lastmod: aiLastMod, changefreq: "hourly", priority: "1.0" },
+    { loc: `${SITE_URL}/ko/compute`, lastmod: hwLastMod, changefreq: "hourly", priority: "0.9" },
   ];
 
   for (const hub of getOfficialVendorHubs("ai")) {
@@ -25,6 +27,12 @@ export async function GET() {
     );
     entries.push({
       loc: `${SITE_URL}${hub.path}`,
+      lastmod: toIsoDate(latest?.publishedAt ?? aiStore.lastSyncedAt),
+      changefreq: "hourly",
+      priority: "0.8",
+    });
+    entries.push({
+      loc: `${SITE_URL}/ko${hub.path}`,
       lastmod: toIsoDate(latest?.publishedAt ?? aiStore.lastSyncedAt),
       changefreq: "hourly",
       priority: "0.8",
@@ -41,6 +49,12 @@ export async function GET() {
       changefreq: "hourly",
       priority: "0.8",
     });
+    entries.push({
+      loc: `${SITE_URL}/ko${hub.path}`,
+      lastmod: toIsoDate(latest?.publishedAt ?? hwStore.lastSyncedAt),
+      changefreq: "hourly",
+      priority: "0.8",
+    });
   }
 
   const urlsXml = entries
@@ -48,6 +62,9 @@ export async function GET() {
       [
         "  <url>",
         `    <loc>${entry.loc}</loc>`,
+        `    <xhtml:link rel="alternate" hreflang="en" href="${entry.loc.replace(`${SITE_URL}/ko`, SITE_URL)}" />`,
+        `    <xhtml:link rel="alternate" hreflang="ko" href="${entry.loc.startsWith(`${SITE_URL}/ko`) ? entry.loc : `${SITE_URL}/ko${entry.loc.slice(SITE_URL.length)}`}" />`,
+        `    <xhtml:link rel="alternate" hreflang="x-default" href="${entry.loc.replace(`${SITE_URL}/ko`, SITE_URL)}" />`,
         `    <lastmod>${entry.lastmod}</lastmod>`,
         `    <changefreq>${entry.changefreq}</changefreq>`,
         `    <priority>${entry.priority}</priority>`,
@@ -58,7 +75,7 @@ export async function GET() {
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
     urlsXml,
     "</urlset>",
     "",

@@ -3,7 +3,7 @@
 > **Official AI & Compute releases and Gemini-evaluated industry signals — zero fluff.**
 
 - **Live URL**: [https://pulse.yunyun.page](https://pulse.yunyun.page)
-- **GitHub Repository**: [https://github.com/qqeew1234/pulse](https://github.com/qqeew1234/pulse)
+- **GitHub Repository**: [https://github.com/yunyun-page/pulse](https://github.com/yunyun-page/pulse)
 
 ## Features
 

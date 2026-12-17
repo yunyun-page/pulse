@@ -1,4 +1,5 @@
 import handler from "vinext/server/fetch-handler";
+import { resolveRootLocale } from "../src/lib/http";
 
 /**
  * Baseline hardening headers applied to every response (pages, API, static assets).
@@ -49,7 +50,10 @@ export default {
     const url = new URL(request.url);
     const includeCsp = !isLocalHost(url);
     if (url.pathname === "/") {
-      return withSecurityHeaders(Response.redirect(new URL("/ai", url), 308), includeCsp);
+      return withSecurityHeaders(
+        Response.redirect(new URL(resolveRootLocale(request.headers.get("cookie")) === "ko" ? "/ko/ai" : "/ai", url), 308),
+        includeCsp,
+      );
     }
     if (url.pathname === "/hardware") {
       return withSecurityHeaders(Response.redirect(new URL("/compute", url), 308), includeCsp);

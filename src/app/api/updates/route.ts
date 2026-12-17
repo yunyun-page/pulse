@@ -4,6 +4,7 @@ import { filterUpdates, isCredibilityFilter, isImportanceFilter } from "@/lib/fi
 import { getSourcesByDomain } from "@/lib/sources";
 import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
+import { ifNoneMatchMatches } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest) {
   const vendors = Array.from(new Set(domainSources.map((s) => s.vendor)));
   const etag = `W/"${store.lastSyncedAt ?? "none"}-${filtered.length}-${APP_BUILD_ID}"`;
 
-  if (request.headers.get("if-none-match") === etag) {
+  if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
     return new NextResponse(null, {
       status: 304,
       headers: { ETag: etag, "Cache-Control": CACHE_CONTROL },
