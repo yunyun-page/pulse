@@ -1,5 +1,6 @@
 import handler from "vinext/server/fetch-handler";
 import { resolveRootLocale } from "../src/lib/http";
+import { getUnknownVendorResponse } from "../src/lib/vendorHttp";
 
 /**
  * Baseline hardening headers applied to every response (pages, API, static assets).
@@ -57,6 +58,10 @@ export default {
     }
     if (url.pathname === "/hardware") {
       return withSecurityHeaders(Response.redirect(new URL("/compute", url), 308), includeCsp);
+    }
+    const unknownVendorResponse = getUnknownVendorResponse(url.pathname);
+    if (unknownVendorResponse) {
+      return withSecurityHeaders(unknownVendorResponse, includeCsp);
     }
     return withSecurityHeaders(await handler.fetch(request, env, ctx), includeCsp);
   },
