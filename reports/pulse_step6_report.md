@@ -41,7 +41,7 @@
 
 | ID | 심각도 | 영역 (도메인/기능/분석/에러율) | 관측 근거 (상태코드·로그·타임스탬프) | 즉시 조치 / 롤백 권고 |
 | :--- | :--- | :--- | :--- | :--- |
-| S6-01 | Major | 분석 | 콘솔 에러(2026-12-17T11:xxZ): `Loading the script 'https://static.cloudflareinsights.com/beacon.min.js/vce70182...' violates ... "script-src 'self' 'unsafe-inline'" ... blocked` | `worker/index.ts:16` CSP `script-src`에 `https://static.cloudflareinsights.com` 추가 후 배포. 롤백 불필요(핫픽스) |
+| S6-01 | Major | 분석 | 콘솔 에러(2026-12-17 UTC): `Loading the script 'https://static.cloudflareinsights.com/beacon.min.js/vce70182...' violates ... "script-src 'self' 'unsafe-inline'" ... blocked` | `worker/index.ts:16` CSP `script-src`에 `https://static.cloudflareinsights.com` 추가 후 배포. 롤백 불필요(핫픽스) |
 | S6-02 | Major | SEO/기능 | `curl /ai/vendor-does-not-exist` → `200`, `<meta name="robots" content="noindex">`, `<title>Not Found · Pulse</title>` | vinext 404 상태코드 전달 확인(Step 4 S4-04와 동일). 배포 롤백 대상 아님 |
 | S6-03 | Minor | 도메인 | `curl https://www.pulse.yunyun.page/ai` → `000` (DNS 없음) | Cloudflare DNS에 `www` CNAME/리다이렉트 규칙 추가(301 → apex) |
 | S6-04 | Minor | 기능 | `curl -H 'Cookie: pulse-lang=ko' /` → `308 -> /ai` | `worker/index.ts:51-53`에서 쿠키 반영(Step 3 S3-01) |
