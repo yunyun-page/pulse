@@ -113,7 +113,7 @@
 
   --app-font: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono-font: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --stroke-top: 4.5rem;
+  --stroke-top: 9.5rem;
 }
 
 /* Semantic layer · Twilight Dark ---------------------------------------- */
@@ -297,6 +297,11 @@
   .command-bar {
     background-color: var(--surface);
     border-bottom: 1px solid var(--border);
+  }
+
+  .top-chrome:focus-within {
+    transform: translateY(0);
+    pointer-events: auto;
   }
 
   .rail-accent {

@@ -9,12 +9,12 @@ import { OfficialCard, RumorCard } from "./FeedCards";
 import { RelativeTimeProvider } from "./FeedTime";
 import { UpdateBanner } from "./UpdateBanner";
 import { FeedHeader, type ThemePreference } from "./FeedHeader";
-import { FilterDock } from "./FilterDock";
+import { FeedCommandBar, FilterDock } from "./FilterDock";
 import { VendorBreadcrumb } from "./VendorBreadcrumb";
 import { RumorExplainer } from "./RumorExplainer";
 import { FeedEmptyState } from "./FeedEmptyState";
 import { FeedFooter } from "./FeedFooter";
-import { Button } from "./ui";
+import { Button, cn } from "./ui";
 
 const SourcesModal = dynamic(
   () => import("./SourcesModal").then((m) => m.SourcesModal),
@@ -31,6 +31,7 @@ import {
 } from "@/lib/theme";
 import { useFeedFilters } from "@/hooks/useFeedFilters";
 import { useFeedPolling, type EvaluatorInfo } from "@/hooks/useFeedPolling";
+import { useScrollDirectionReveal } from "@/hooks/useScrollDirectionReveal";
 import type {
   Domain,
   SourceConfig,
@@ -119,8 +120,11 @@ export function UpdateFeedClient({
   const [pinnedVendors, setPinnedVendors] = useState<string[]>(defaultPinned);
 
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [chromeFocused, setChromeFocused] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>("system");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const { visible: chromeVisible, elevated: chromeElevated } =
+    useScrollDirectionReveal({ pinned: sourcesOpen || chromeFocused });
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -363,30 +367,56 @@ export function UpdateFeedClient({
   return (
     <RelativeTimeProvider locale={locale}>
     <div className="min-h-screen pb-16">
-      <FeedHeader
-        domain={domain}
-        locale={locale}
-        dict={dict}
-        initialVendor={initialVendor}
-        sourcesCount={sources.length}
-        sourcesOpen={sourcesOpen}
-        theme={theme}
-        onOpenSources={() => setSourcesOpen(true)}
-        onSelectTheme={handleSelectTheme}
-        lastSyncedAt={lastSyncedAt}
-        pollStatus={pollStatus}
-        visibleCount={visibleUpdates.length}
-        filteredCount={filteredUpdates.length}
-        activeTotal={activeTotal}
-      />
+      <div
+        data-chrome-visible={chromeVisible ? "true" : "false"}
+        onFocusCapture={() => setChromeFocused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setChromeFocused(false);
+          }
+        }}
+        className={cn(
+          "top-chrome sticky top-0 z-30 will-change-transform transition-[transform,box-shadow] duration-200 ease-out",
+          chromeVisible
+            ? "translate-y-0"
+            : "-translate-y-full pointer-events-none",
+          chromeVisible && chromeElevated && "shadow-raised"
+        )}
+      >
+        <FeedHeader
+          domain={domain}
+          locale={locale}
+          dict={dict}
+          initialVendor={initialVendor}
+          sourcesCount={sources.length}
+          sourcesOpen={sourcesOpen}
+          theme={theme}
+          onOpenSources={() => setSourcesOpen(true)}
+          onSelectTheme={handleSelectTheme}
+          lastSyncedAt={lastSyncedAt}
+          pollStatus={pollStatus}
+          visibleCount={visibleUpdates.length}
+          filteredCount={filteredUpdates.length}
+          activeTotal={activeTotal}
+        />
+
+        <FeedCommandBar
+          domain={domain}
+          dict={dict}
+          activeTrack={activeTrack}
+          searchQuery={searchQuery}
+          setActiveTrack={setActiveTrack}
+          setSearchQuery={setSearchQuery}
+          handleTrackTabKeyDown={handleTrackTabKeyDown}
+          officialCount={visibleOfficialItems.length}
+          rumorCount={rumorItems.length}
+        />
+      </div>
 
       <FilterDock
-        domain={domain}
         dict={dict}
         filters={filters}
         actions={{
-          setActiveTrack,
-          setSearchQuery,
           setAudienceFilter,
           setMajorOnly,
           setSubscribedOnly,
@@ -396,9 +426,6 @@ export function UpdateFeedClient({
           setSelectedVendor,
           togglePinVendor,
         }}
-        handleTrackTabKeyDown={handleTrackTabKeyDown}
-        officialCount={visibleOfficialItems.length}
-        rumorCount={rumorItems.length}
         pinnedVendors={pinnedVendors}
         hiddenPrereleaseCount={hiddenPrereleaseCount}
         activeVendors={activeVendors}
