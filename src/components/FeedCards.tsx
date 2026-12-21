@@ -46,7 +46,7 @@ const FOOTER_CLASS =
 const SOURCE_LINK =
   "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-8";
 const CORROBORATION_LINK =
-  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-indigo-fg transition-colors duration-150 hover:bg-tone-indigo-bg sm:min-h-8";
+  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg transition-colors duration-150 hover:bg-tone-pine-bg sm:min-h-8";
 
 function Headline({ item }: { item: UpdateItem }) {
   return (
@@ -133,7 +133,7 @@ export const RumorCard = memo(function RumorCard({
             {dict.labels.evidence[rumor.evidenceBasis]}
           </span>
           {corroborations.length > 1 ? (
-            <Badge tone="indigo">
+            <Badge tone="pine">
               <span translate="no">{dict.cards.corroborated(corroborations.length)}</span>
             </Badge>
           ) : null}
@@ -243,7 +243,7 @@ export const OfficialCard = memo(function OfficialCard({
             <span translate="no">{dict.labels.importance[item.importance]}</span>
           </Badge>
           {isPrereleaseItem(item) ? (
-            <Badge tone="violet">{dict.cards.preRelease}</Badge>
+            <Badge tone="moss">{dict.cards.preRelease}</Badge>
           ) : null}
           <Badge tone="neutral">
             <span translate="no">{item.vendor}</span>
@@ -274,10 +274,10 @@ export const OfficialCard = memo(function OfficialCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone="neutral">{dict.labels.categories[item.category]}</Badge>
           {item.audiences.includes("developer") ? (
-            <Badge tone="sky">{dict.cards.developers}</Badge>
+            <Badge tone="eucalyptus">{dict.cards.developers}</Badge>
           ) : null}
           {item.audiences.includes("general") ? (
-            <Badge tone="violet">{dict.cards.general}</Badge>
+            <Badge tone="moss">{dict.cards.general}</Badge>
           ) : null}
         </div>
 

@@ -269,7 +269,7 @@ export function FilterDock({
                 }
                 className={cn(
                   FILTER_BUTTON,
-                  includePrereleases ? toneClass("violet") : INACTIVE_FILTER
+                  includePrereleases ? toneClass("moss") : INACTIVE_FILTER
                 )}
               >
                 <span>{dict.filter.prereleases}</span>

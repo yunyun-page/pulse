@@ -87,7 +87,7 @@ export function FeedHeader({
       className="flex shrink-0 items-center gap-2"
     >
       <img
-        src="/pulse.svg?v=8"
+        src="/pulse.svg?v=9"
         alt=""
         width={32}
         height={32}
@@ -102,12 +102,12 @@ export function FeedHeader({
 
   return (
     <header className="relative overflow-hidden border-b border-line bg-surface">
-      {/* Subtle Paper Ridges layered horizon */}
+      {/* Subtle Matcha hills horizon */}
       <svg
         aria-hidden="true"
         viewBox="0 0 1280 96"
         preserveAspectRatio="none"
-        className="paper-ridges-horizon pointer-events-none absolute inset-x-0 bottom-0 h-14 w-full opacity-75 dark:opacity-85"
+        className="matcha-hills-horizon pointer-events-none absolute inset-x-0 bottom-0 h-14 w-full opacity-75 dark:opacity-85"
       >
         <path
           d="M0,48 C220,18 420,72 680,40 C920,12 1100,56 1280,28 L1280,96 L0,96 Z"

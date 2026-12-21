@@ -16,7 +16,7 @@ export type { VendorHubInfo };
 
 export const SITE_URL = "https://pulse.yunyun.page";
 export const SITE_NAME = "Pulse";
-export const OG_IMAGE_PATH = "/og-image.png?v=3";
+export const OG_IMAGE_PATH = "/og-image.png?v=4";
 export const OG_IMAGE_ALT = "Pulse — Real-time AI & Compute Release Tracker";
 
 export const JSON_LD_ITEM_LIMIT = 20;

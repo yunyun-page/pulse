@@ -20,9 +20,9 @@ export type Tone =
   | "positive"
   | "negative"
   | "neutral"
-  | "violet"
-  | "indigo"
-  | "sky";
+  | "moss"
+  | "pine"
+  | "eucalyptus";
 
 export const TONE_CLASS: Record<Tone, string> = {
   info: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-ring",
@@ -30,9 +30,9 @@ export const TONE_CLASS: Record<Tone, string> = {
   positive: "bg-tone-positive-bg text-tone-positive-fg ring-1 ring-tone-positive-ring",
   negative: "bg-tone-negative-bg text-tone-negative-fg ring-1 ring-tone-negative-ring",
   neutral: "bg-tone-neutral-bg text-tone-neutral-fg ring-1 ring-tone-neutral-ring",
-  violet: "bg-tone-violet-bg text-tone-violet-fg ring-1 ring-tone-violet-ring",
-  indigo: "bg-tone-indigo-bg text-tone-indigo-fg ring-1 ring-tone-indigo-ring",
-  sky: "bg-tone-sky-bg text-tone-sky-fg ring-1 ring-tone-sky-ring",
+  moss: "bg-tone-moss-bg text-tone-moss-fg ring-1 ring-tone-moss-ring",
+  pine: "bg-tone-pine-bg text-tone-pine-fg ring-1 ring-tone-pine-ring",
+  eucalyptus: "bg-tone-eucalyptus-bg text-tone-eucalyptus-fg ring-1 ring-tone-eucalyptus-ring",
 };
 
 export function toneClass(tone: Tone): string {

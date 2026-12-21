@@ -56,22 +56,22 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/pulse.svg?v=8", type: "image/svg+xml", sizes: "any" },
+      { url: "/pulse.svg?v=9", type: "image/svg+xml", sizes: "any" },
       {
-        url: "/favicon-light.png?v=8",
+        url: "/favicon-light.png?v=9",
         media: "(prefers-color-scheme: light)",
         type: "image/png",
         sizes: "192x192",
       },
       {
-        url: "/favicon-dark.png?v=8",
+        url: "/favicon-dark.png?v=9",
         media: "(prefers-color-scheme: dark)",
         type: "image/png",
         sizes: "192x192",
       },
-      { url: "/favicon.ico?v=8", sizes: "any" },
+      { url: "/favicon.ico?v=9", sizes: "any" },
     ],
-    apple: [{ url: "/apple-touch-icon.png?v=8", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png?v=9", sizes: "180x180", type: "image/png" }],
   },
 };
 
