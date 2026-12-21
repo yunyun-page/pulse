@@ -38,13 +38,13 @@ const CREDIBILITY: Record<
 };
 
 const CARD_CLASS =
-  "rounded-lg border border-line bg-surface p-4 shadow-card transition-shadow duration-150 hover:shadow-raised sm:p-5";
+  "rounded-xl border border-line bg-surface p-4 shadow-card transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-raised sm:p-5";
 const BULLET_CLASS =
   "mt-3 space-y-1.5 text-[13px] leading-relaxed text-ink-muted sm:text-sm";
 const FOOTER_CLASS =
   "mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3";
 const SOURCE_LINK =
-  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-info-fg transition-colors duration-150 hover:bg-tone-info-bg sm:min-h-8";
+  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-8";
 const CORROBORATION_LINK =
   "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-indigo-fg transition-colors duration-150 hover:bg-tone-indigo-bg sm:min-h-8";
 
@@ -76,7 +76,7 @@ function Bullets({ lines, tone }: { lines: string[]; tone: "accent" | "signal" }
           <span
             aria-hidden="true"
             className={cn(
-              "mt-2 h-1 w-1 shrink-0 rounded-sm",
+              "mt-2 h-1.5 w-1.5 shrink-0 rounded-full",
               tone === "accent" ? "bg-accent" : "bg-signal"
             )}
           />
@@ -103,10 +103,10 @@ export const RumorCard = memo(function RumorCard({
   const corroborations = item.corroboratingSources ?? [];
 
   return (
-    <article className={cn(CARD_CLASS, "rail-signal")}>
+    <article className={cn(CARD_CLASS, "border-l-[3px] border-l-signal")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge tone={cred.tone}>
+          <Badge tone={cred.tone} className="font-mono">
             <CredIcon aria-hidden="true" className="h-3 w-3" />
             <span translate="no">
               {dict.labels.credibility[rumor.credibility]} · {rumor.credibilityScore}/100
@@ -138,31 +138,42 @@ export const RumorCard = memo(function RumorCard({
             </Badge>
           ) : null}
         </div>
-        <RelativeTime iso={item.publishedAt} className="text-[11px] text-ink-subtle" />
+        <RelativeTime
+          iso={item.publishedAt}
+          className="font-mono text-[11px] text-ink-subtle"
+        />
       </div>
 
       <Headline item={item} />
       <Bullets lines={item.summary} tone="signal" />
 
-      <div className="inset-panel mt-3.5 space-y-1.5 rounded-md p-3 text-xs text-ink-muted">
-        <p>
-          <strong className="font-semibold text-ink">{dict.cards.coreClaim}: </strong>
-          {rumor.claim}
-        </p>
-        {rumor.impact ? (
-          <p>
-            <strong className="font-semibold text-ink">{dict.cards.whyItMatters}: </strong>
-            {rumor.impact}
+      <div className="inset-panel mt-3.5 grid grid-cols-1 gap-2.5 rounded-lg p-3.5 text-xs text-ink-muted sm:grid-cols-2 sm:gap-3.5">
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-semibold text-accent">
+            {dict.cards.coreClaim}
           </p>
+          <p className="leading-relaxed">{rumor.claim}</p>
+        </div>
+        {rumor.impact ? (
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold text-accent">
+              {dict.cards.whyItMatters}
+            </p>
+            <p className="leading-relaxed">{rumor.impact}</p>
+          </div>
         ) : null}
-        <p>
-          <strong className="font-semibold text-ink">{dict.cards.evidenceBasis}: </strong>
-          {rumor.evidenceSummary}
-        </p>
-        <p className="text-ink-subtle">
-          <strong className="font-semibold text-ink-muted">{dict.cards.caveat}: </strong>
-          {rumor.caveat}
-        </p>
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-semibold text-tone-caution-fg">
+            {dict.cards.evidenceBasis}
+          </p>
+          <p className="leading-relaxed">{rumor.evidenceSummary}</p>
+        </div>
+        <div className="space-y-0.5">
+          <p className="text-[11px] font-semibold text-tone-info-fg">
+            {dict.cards.caveat}
+          </p>
+          <p className="leading-relaxed text-ink-subtle">{rumor.caveat}</p>
+        </div>
       </div>
 
       <div className={FOOTER_CLASS}>
@@ -171,7 +182,7 @@ export const RumorCard = memo(function RumorCard({
           <Badge
             tone={rumor.evaluatedBy !== "rule" ? "positive" : "neutral"}
             wrap
-            className="min-w-0"
+            className="min-w-0 font-mono"
           >
             <Sparkles aria-hidden="true" className="h-3 w-3 shrink-0" />
             <span translate="no" className="min-w-0 break-all">
@@ -205,7 +216,7 @@ export const RumorCard = memo(function RumorCard({
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className={cn(SOURCE_LINK, "text-tone-caution-fg hover:bg-tone-caution-bg")}
+              className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-8"
             >
               <span>{dict.cards.readSource}</span>
               <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
@@ -225,7 +236,7 @@ export const OfficialCard = memo(function OfficialCard({
   dict: Dictionary;
 }) {
   return (
-    <article className={cn(CARD_CLASS, "rail-accent")}>
+    <article className={cn(CARD_CLASS, "border-l-[3px] border-l-accent")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={IMPORTANCE_TONE[item.importance]}>
@@ -243,14 +254,17 @@ export const OfficialCard = memo(function OfficialCard({
             </span>
           ) : null}
         </div>
-        <RelativeTime iso={item.publishedAt} className="text-[11px] text-ink-subtle" />
+        <RelativeTime
+          iso={item.publishedAt}
+          className="font-mono text-[11px] text-ink-subtle"
+        />
       </div>
 
       <Headline item={item} />
       <Bullets lines={item.summary} tone="accent" />
 
       {item.devImpact && !isGenericDevImpact(item.devImpact) ? (
-        <div className="inset-panel mt-3 rounded-md px-3 py-2 text-xs text-ink-muted">
+        <div className="inset-panel mt-3 rounded-lg px-3.5 py-2.5 text-xs text-ink-muted">
           <strong className="font-semibold text-ink">{dict.cards.developerNote}: </strong>
           {item.devImpact}
         </div>

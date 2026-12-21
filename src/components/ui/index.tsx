@@ -49,7 +49,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-4",
+        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-4 tabular-nums",
         !wrap && "whitespace-nowrap",
         TONE_CLASS[tone],
         className
@@ -65,7 +65,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "accent" | "signal";
 
 const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-strong",
-  secondary: "bg-surface-subtle text-ink ring-1 ring-line hover:bg-line/50",
+  secondary: "bg-surface text-ink ring-1 ring-line-strong/80 hover:bg-surface-subtle",
   ghost: "text-ink-muted hover:bg-surface-subtle hover:text-ink",
   accent: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-ring hover:bg-accent/20",
   signal: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-ring hover:bg-signal/20",
@@ -136,22 +136,22 @@ export function Surface({
   );
 }
 
-/** Shared wrapper classes for a selectable chip (label button + optional action). */
+/** Shared wrapper classes for a selectable pill chip (label button + optional action). */
 export function chipClasses(
   selected: boolean,
   tone: "accent" | "signal" = "accent"
 ): string {
   return cn(
-    "inline-flex min-h-10 items-center rounded-md text-xs font-medium transition-colors duration-150 sm:min-h-8",
+    "inline-flex min-h-10 items-center rounded-full text-xs font-medium transition-colors duration-150 sm:min-h-8",
     selected
       ? tone === "accent"
-        ? "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-ring"
-        : "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-ring"
-      : "bg-surface-subtle text-ink-muted ring-1 ring-line hover:bg-line/40 hover:text-ink"
+        ? "bg-accent text-on-accent ring-1 ring-accent"
+        : "bg-signal text-on-signal ring-1 ring-signal"
+      : "bg-surface text-ink-muted ring-1 ring-line hover:text-ink hover:ring-line-strong"
   );
 }
 
-/** Segmented control item — used by both links (domain) and buttons (theme). */
+/** Segmented control item — used by both links (domain/locale) and buttons (theme). */
 export function segmentClass(
   active: boolean,
   tone: "accent" | "signal" = "accent"
@@ -160,8 +160,8 @@ export function segmentClass(
     "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
     active
       ? tone === "accent"
-        ? "bg-surface text-ink shadow-card"
-        : "bg-tone-caution-bg text-tone-caution-fg"
+        ? "bg-accent text-on-accent shadow-card"
+        : "bg-signal text-on-signal shadow-card"
       : "text-ink-muted hover:text-ink"
   );
 }
@@ -186,7 +186,7 @@ export function SearchField({
         className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
       />
       <input
-        className="inset-panel h-11 w-full rounded-md pl-9 pr-11 text-xs text-ink placeholder:text-ink-subtle sm:h-9"
+        className="h-11 w-full rounded-md border border-line-strong/70 bg-canvas pl-9 pr-11 text-xs text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-accent sm:h-9"
         {...props}
         value={value}
       />

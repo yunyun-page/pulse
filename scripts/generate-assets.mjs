@@ -1,5 +1,5 @@
 /**
- * Regenerates the PNG brand assets in public/ from pulse.svg (Indigo Dusk).
+ * Regenerates the PNG brand assets in public/ from pulse.svg (Paper Ridges).
  * Run with: npm run generate-assets
  *
  * Outputs (sizes match the previously committed assets):
@@ -44,37 +44,42 @@ function icoFromPng(png, size) {
 const OG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
     <linearGradient id="topGrad" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6159D5"/>
-      <stop offset="45%" stop-color="#948EF7"/>
-      <stop offset="100%" stop-color="#C7C5FF"/>
+      <stop offset="0%" stop-color="#915C7A"/>
+      <stop offset="50%" stop-color="#E2AA93"/>
+      <stop offset="100%" stop-color="#FCE6C7"/>
     </linearGradient>
     <linearGradient id="tileGrad" x1="148" y1="170" x2="320" y2="342" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#7A73E8"/>
-      <stop offset="100%" stop-color="#AFAAFE"/>
+      <stop offset="0%" stop-color="#915C7A"/>
+      <stop offset="55%" stop-color="#E2AA93"/>
+      <stop offset="100%" stop-color="#FCE6C7"/>
     </linearGradient>
   </defs>
-  <rect width="1200" height="630" fill="#131322"/>
+  <rect width="1200" height="630" fill="#191532"/>
+  <path d="M0,455 C240,395 480,500 760,432 C980,382 1100,455 1200,420 L1200,630 L0,630 Z" fill="#272345"/>
+  <path d="M0,505 C280,450 540,542 820,485 C1010,446 1110,508 1200,478 L1200,630 L0,630 Z" fill="#915C7A" fill-opacity="0.34"/>
+  <path d="M0,552 C260,516 520,582 800,536 C990,505 1110,558 1200,530 L1200,630 L0,630 Z" fill="#E2AA93" fill-opacity="0.28"/>
+  <path d="M0,592 C310,568 610,612 910,578 C1060,562 1140,595 1200,582 L1200,630 L0,630 Z" fill="#FCE6C7" fill-opacity="0.20"/>
   <rect width="1200" height="10" fill="url(#topGrad)"/>
-  <rect x="84" y="92" width="1032" height="446" rx="38" fill="#1B1B2E" stroke="#33334D" stroke-width="2"/>
-  <rect x="148" y="170" width="172" height="172" rx="38" fill="#232338" stroke="url(#tileGrad)" stroke-width="3"/>
-  <text x="352" y="262" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="800" fill="#EDEDF4">Pulse</text>
-  <text x="355" y="318" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="#BCBCCB">Real-time AI &amp; Compute Release Tracker</text>
-  <g font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#EDEDF4">
-    <rect x="148" y="378" width="302" height="62" rx="31" fill="none" stroke="#948EF7" stroke-width="2.5"/>
-    <text x="299" y="418" text-anchor="middle">Official Releases</text>
-    <rect x="470" y="378" width="292" height="62" rx="31" fill="none" stroke="#F59E0B" stroke-width="2.5"/>
-    <text x="616" y="418" text-anchor="middle">Early Signals</text>
-    <rect x="782" y="378" width="272" height="62" rx="31" fill="none" stroke="#D0A2FF" stroke-width="2.5"/>
-    <text x="918" y="418" text-anchor="middle">AI &amp; Compute</text>
+  <rect x="84" y="88" width="1032" height="444" rx="34" fill="#231F40" fill-opacity="0.94" stroke="#3E3863" stroke-width="2"/>
+  <rect x="148" y="166" width="172" height="172" rx="34" fill="#1D1939" stroke="url(#tileGrad)" stroke-width="3"/>
+  <text x="352" y="258" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="800" fill="#FAF6EE">Pulse</text>
+  <text x="355" y="314" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="#DCD0C0">Real-time AI &amp; Compute Release Tracker</text>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#FAF6EE">
+    <rect x="148" y="374" width="302" height="62" rx="31" fill="none" stroke="#FCE6C7" stroke-width="2.5"/>
+    <text x="299" y="414" text-anchor="middle">Official Releases</text>
+    <rect x="470" y="374" width="292" height="62" rx="31" fill="none" stroke="#E2AA93" stroke-width="2.5"/>
+    <text x="616" y="414" text-anchor="middle">Early Signals</text>
+    <rect x="782" y="374" width="272" height="62" rx="31" fill="none" stroke="#DFB0CA" stroke-width="2.5"/>
+    <text x="918" y="414" text-anchor="middle">AI &amp; Compute</text>
   </g>
-  <text x="148" y="496" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#A2A2B5">pulse.yunyun.page</text>
+  <text x="148" y="492" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#B9ACC2">pulse.yunyun.page</text>
 </svg>`;
 
 async function renderOg() {
   const logo = await sharp(pulseSvg).resize(148, 148).png().toBuffer();
   const out = join(publicDir, "og-image.png");
   await sharp(Buffer.from(OG_SVG))
-    .composite([{ input: logo, left: 160, top: 182 }])
+    .composite([{ input: logo, left: 160, top: 178 }])
     .png()
     .toFile(out);
   console.log("wrote public/og-image.png (1200x630)");

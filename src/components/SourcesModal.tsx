@@ -105,7 +105,7 @@ export function SourcesModal({
         aria-modal="true"
         aria-labelledby="sources-title"
         tabIndex={-1}
-        className="surface-modal max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-lg p-5 outline-none sm:rounded-lg"
+        className="surface-modal max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-xl p-5 outline-none sm:rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line pb-3">

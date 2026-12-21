@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Inter } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import { OG_IMAGE_ALT, OG_IMAGE_PATH, SITE_NAME, SITE_URL } from "@/lib/seo";
 import {
   THEME_COLOR_DARK,
@@ -13,6 +13,13 @@ const inter = Inter({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-inter",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+  variable: "--font-mono",
 });
 
 export const metadata: Metadata = {
@@ -49,22 +56,22 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/pulse.svg?v=7", type: "image/svg+xml", sizes: "any" },
+      { url: "/pulse.svg?v=8", type: "image/svg+xml", sizes: "any" },
       {
-        url: "/favicon-light.png?v=7",
+        url: "/favicon-light.png?v=8",
         media: "(prefers-color-scheme: light)",
         type: "image/png",
         sizes: "192x192",
       },
       {
-        url: "/favicon-dark.png?v=7",
+        url: "/favicon-dark.png?v=8",
         media: "(prefers-color-scheme: dark)",
         type: "image/png",
         sizes: "192x192",
       },
-      { url: "/favicon.ico?v=7", sizes: "any" },
+      { url: "/favicon.ico?v=8", sizes: "any" },
     ],
-    apple: [{ url: "/apple-touch-icon.png?v=7", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/apple-touch-icon.png?v=8", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -77,8 +84,13 @@ export default async function RootLayout({
 }>) {
   const locale = (await headers()).get("x-locale") === "ko" ? "ko" : "en";
   return (
-    <html lang={locale} className={inter.variable} suppressHydrationWarning>
+    <html
+      lang={locale}
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
+        <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content={THEME_COLOR_LIGHT} />
         <link
           rel="alternate"

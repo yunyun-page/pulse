@@ -15,7 +15,6 @@ import type { CredibilityFilter } from "@/lib/filter";
 import { isRumorType, type FeedFilterState } from "@/lib/feedFilterParams";
 import type { Audience, Domain, RumorType, Track } from "@/lib/types";
 import {
-  Button,
   SearchField,
   Surface,
   chipClasses,
@@ -50,9 +49,11 @@ interface FilterDockProps {
 }
 
 const FILTER_BUTTON =
-  "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-8";
+  "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-8";
 const INACTIVE_FILTER =
-  "bg-surface-subtle text-ink-muted ring-1 ring-line hover:bg-line/40 hover:text-ink";
+  "bg-surface text-ink-muted ring-1 ring-line hover:text-ink hover:ring-line-strong";
+const SEGMENT_BTN =
+  "inline-flex min-h-10 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors duration-150 sm:min-h-7";
 
 export function FilterDock({
   domain,
@@ -92,15 +93,14 @@ export function FilterDock({
 
   const tone: "accent" | "signal" =
     activeTrack === "official" ? "accent" : "signal";
-  const activeTone = tone === "accent" ? "info" : "caution";
 
   return (
     <>
       <section className="sticky top-0 z-30">
         <div className="command-bar">
-          <div className="mx-auto flex max-w-feed items-center gap-2 px-4 py-2">
+          <div className="mx-auto flex max-w-feed flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center sm:gap-2.5">
             <div
-              className="flex shrink-0 items-center gap-1.5"
+              className="inset-panel inline-flex shrink-0 items-center gap-1 rounded-lg p-1"
               role="tablist"
               aria-label={dict.aria.feedTracks}
             >
@@ -114,17 +114,17 @@ export function FilterDock({
                 tabIndex={activeTrack === "official" ? 0 : -1}
                 onKeyDown={handleTrackTabKeyDown}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 sm:min-h-9",
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
                   activeTrack === "official"
-                    ? toneClass("info")
-                    : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                    ? "bg-accent text-on-accent shadow-card"
+                    : "text-ink-muted hover:text-ink"
                 )}
               >
-                <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>{dict.filter.officialTab}</span>
                 <span
                   translate="no"
-                  className="hidden rounded-sm px-1.5 text-[11px] min-[480px]:inline-flex"
+                  className="hidden font-mono text-[11px] opacity-90 tabular-nums min-[480px]:inline-flex"
                 >
                   {officialCount}
                 </span>
@@ -140,17 +140,17 @@ export function FilterDock({
                 tabIndex={activeTrack === "rumor" ? 0 : -1}
                 onKeyDown={handleTrackTabKeyDown}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 sm:min-h-9",
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
                   activeTrack === "rumor"
-                    ? toneClass("caution")
-                    : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                    ? "bg-signal text-on-signal shadow-card"
+                    : "text-ink-muted hover:text-ink"
                 )}
               >
-                <Radar aria-hidden="true" className="h-4 w-4" />
+                <Radar aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>{dict.filter.signalsTab}</span>
                 <span
                   translate="no"
-                  className="hidden rounded-sm px-1.5 text-[11px] min-[480px]:inline-flex"
+                  className="hidden font-mono text-[11px] opacity-90 tabular-nums min-[480px]:inline-flex"
                 >
                   {rumorCount}
                 </span>
@@ -178,38 +178,42 @@ export function FilterDock({
                     ? dict.filter.searchPlaceholderOfficialAi
                     : dict.filter.searchPlaceholderRumorAi
               }
-              className="sm:ml-auto sm:max-w-64"
+              className="sm:ml-auto sm:max-w-72"
             />
           </div>
         </div>
       </section>
 
       <section className="mx-auto mt-3 max-w-feed px-4">
-        <Surface variant="dock" className="rounded-lg p-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <Surface variant="dock" className="rounded-xl p-3 sm:p-3.5">
+          <div className="flex flex-wrap items-center gap-2">
             {activeTrack === "official" ? (
               <>
-                {(
-                  [
-                    { id: "all", label: dict.filter.audienceAll, icon: Filter },
-                    { id: "developer", label: dict.filter.audienceDeveloper, icon: Terminal },
-                    { id: "general", label: dict.filter.audienceGeneral, icon: User },
-                  ] as const
-                ).map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setAudienceFilter(id)}
-                    aria-pressed={audienceFilter === id}
-                    className={cn(
-                      FILTER_BUTTON,
-                      audienceFilter === id ? toneClass("info") : INACTIVE_FILTER
-                    )}
-                  >
-                    <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>{label}</span>
-                  </button>
-                ))}
+                <div className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5">
+                  {(
+                    [
+                      { id: "all", label: dict.filter.audienceAll, icon: Filter },
+                      { id: "developer", label: dict.filter.audienceDeveloper, icon: Terminal },
+                      { id: "general", label: dict.filter.audienceGeneral, icon: User },
+                    ] as const
+                  ).map(({ id, label, icon: Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setAudienceFilter(id)}
+                      aria-pressed={audienceFilter === id}
+                      className={cn(
+                        SEGMENT_BTN,
+                        audienceFilter === id
+                          ? "bg-accent text-on-accent"
+                          : "text-ink-muted hover:text-ink"
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
 
                 <button
                   type="button"
@@ -236,7 +240,9 @@ export function FilterDock({
                     aria-hidden="true"
                     className={cn(
                       "h-3.5 w-3.5",
-                      subscribedOnly && "fill-current"
+                      subscribedOnly
+                        ? "fill-current"
+                        : "fill-current text-tone-caution-fg"
                     )}
                   />
                   <span>{dict.filter.pinned(pinnedVendors.length)}</span>
@@ -258,7 +264,10 @@ export function FilterDock({
                 >
                   <span>{dict.filter.prereleases}</span>
                   {hiddenPrereleaseCount > 0 ? (
-                    <span translate="no" className="font-bold">
+                    <span
+                      translate="no"
+                      className="font-mono font-semibold tabular-nums text-ink-subtle"
+                    >
                       {hiddenPrereleaseCount}
                     </span>
                   ) : null}
@@ -282,7 +291,7 @@ export function FilterDock({
                     className={cn(
                       FILTER_BUTTON,
                       credibilityFilter === id
-                        ? toneClass("caution")
+                        ? "bg-signal text-on-signal ring-1 ring-signal"
                         : INACTIVE_FILTER
                     )}
                   >
@@ -299,7 +308,7 @@ export function FilterDock({
                     }
                   }}
                   aria-label={dict.filter.signalTypeFilter}
-                  className="inset-panel h-10 rounded-md px-2.5 text-xs font-medium text-ink sm:h-8"
+                  className="h-10 rounded-md border border-line-strong/70 bg-surface px-2.5 text-xs font-medium text-ink transition-colors focus:border-signal sm:ml-auto sm:h-8"
                 >
                   <option value="all" className="bg-surface text-ink">
                     {dict.filter.allSignalTypes}
@@ -321,7 +330,7 @@ export function FilterDock({
             )}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
             <button
               type="button"
               onClick={() => setSelectedVendor("all")}
@@ -359,13 +368,16 @@ export function FilterDock({
                       }
                       aria-label={dict.aria.toggleSubscription(vendor)}
                       aria-pressed={isPinned}
-                      className="inline-flex h-full min-h-10 items-center px-2.5 opacity-80 transition-opacity hover:opacity-100 sm:min-h-8"
+                      className="inline-flex h-full min-h-10 items-center px-2.5 opacity-85 transition-opacity hover:opacity-100 sm:min-h-8"
                     >
                       <Star
                         aria-hidden="true"
                         className={cn(
                           "h-3 w-3",
-                          isPinned && "fill-current text-tone-caution-fg"
+                          isPinned &&
+                            (isSelected
+                              ? "fill-current"
+                              : "fill-current text-tone-caution-fg")
                         )}
                       />
                     </button>

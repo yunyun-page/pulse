@@ -455,6 +455,7 @@ export function UpdateFeedClient({
                 className="flex justify-center pt-2"
               >
                 <Button
+                  variant="primary"
                   onClick={() =>
                     setVisibleCount((prev) =>
                       Math.min(prev + PAGE_SIZE, filteredUpdates.length)
@@ -462,7 +463,7 @@ export function UpdateFeedClient({
                   }
                 >
                   <span>{dict.loadMore}</span>
-                  <span translate="no" className="text-ink-subtle">
+                  <span translate="no" className="font-mono opacity-90 tabular-nums">
                     ({visibleUpdates.length} / {filteredUpdates.length})
                   </span>
                 </Button>

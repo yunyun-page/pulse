@@ -18,7 +18,7 @@ export function FeedEmptyState({
 }) {
   const isEmptyTrack = activeCount === 0;
   return (
-    <div className="surface-card rounded-lg p-10 text-center">
+    <div className="surface-card rounded-xl p-10 text-center">
       <p className="text-sm font-semibold text-ink">
         {isEmptyTrack
           ? activeTrack === "official"

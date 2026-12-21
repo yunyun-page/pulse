@@ -22,7 +22,7 @@ export function FeedFooter({
     "inline-flex min-h-10 items-center transition-colors hover:text-ink sm:min-h-8";
   return (
     <footer className="mx-auto mt-8 max-w-feed px-4 pb-6">
-      <div className="surface-card rounded-md px-4 py-4">
+      <div className="rounded-xl border border-line bg-surface-subtle/75 px-4 py-4 shadow-card dark:bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionLabel>
             {domain === "hardware"

@@ -17,7 +17,7 @@ export function UpdateBanner({
       aria-live="polite"
       className="fixed bottom-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 sm:bottom-6"
     >
-      <div className="surface-modal flex items-center justify-between gap-3 rounded-md px-4 py-3">
+      <div className="surface-modal flex items-center justify-between gap-3 rounded-xl px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-tone-info-bg text-tone-info-fg">
             <RefreshCw aria-hidden="true" className="h-4 w-4" />

@@ -3,171 +3,183 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * P0 · Design tokens
+ * P0 · Design tokens (Paper Ridges / Papercut)
  * primitive → semantic → component. Components must never use raw hex values.
  */
 
 /* Primitive layer ------------------------------------------------------- */
 /*
- * Indigo Dusk brand ramp (saturated) + low-chroma indigo-tinted neutrals.
- * Body text, dark surfaces and dark borders use the tinted neutrals so the
- * saturated 800/900 steps never carry long-form text; accent and info tones
- * keep the saturated ramp, which also separates them from --text-subtle
- * (same hue family, far lower chroma).
+ * Paper Ridges signature palette:
+ *   #FCE6C7 sunlit peach paper    #F8E1C0 sandstone parchment
+ *   #E2AA93 dusty terracotta      #915C7A muted plum
+ *   #272345 deep twilight indigo
+ * Light surfaces stay warm paper; body ink and dark surfaces lean on deep
+ * twilight indigo so long-form release notes keep calm WCAG AA contrast.
  */
 :root {
-  --indigo-dusk-50: #f5f5ff;
-  --indigo-dusk-100: #e9e8ff;
-  --indigo-dusk-200: #d9d8ff;
-  --indigo-dusk-300: #c7c5ff;
-  --indigo-dusk-400: #afaafe;
-  --indigo-dusk-500: #948ef7;
-  --indigo-dusk-600: #7a73e8;
-  --indigo-dusk-700: #6159d5;
-  --indigo-dusk-800: #4944b8;
-  --indigo-dusk-900: #342f97;
-  --p-amber-50: #fffbeb;
-  --p-amber-100: #fef3c7;
-  --p-amber-500: #f59e0b;
-  --p-amber-600: #d97706;
-  --p-amber-700: #b45309;
+  --pr-peach: #fce6c7;
+  --pr-parchment: #f8e1c0;
+  --pr-terracotta: #e2aa93;
+  --pr-plum: #915c7a;
+  --pr-twilight: #272345;
 
-  /* Tinted neutrals · light-side text/borders */
-  --p-tint-text: #232338;
-  --p-tint-muted: #4b4b66;
-  --p-tint-subtle: #65657f;
-  --p-tint-line: #d8d8e7;
-  --p-tint-line-strong: #bfbfd2;
+  /* Light paper & accessible text/accent steps */
+  --pr-paper-canvas: #faf6ee;
+  --pr-paper-surface: #fffdf9;
+  --pr-paper-subtle: #f5ead8;
+  --pr-paper-inset: #f9eedc;
+  --pr-line: #e4d5c0;
+  --pr-line-strong: #bfa88d;
+  --pr-ink: #272345;
+  --pr-ink-muted: #4e455c;
+  --pr-ink-subtle: #665c74;
+  --pr-plum-600: #875070;
+  --pr-plum-700: #673753;
+  --pr-terracotta-700: #8a4b33;
+  --pr-terracotta-800: #6f3b27;
 
-  /* Tinted neutrals · dark surfaces/text/borders */
-  --p-tint-dark-canvas: #131322;
-  --p-tint-dark-surface: #1b1b2e;
-  --p-tint-dark-surface-subtle: #232338;
-  --p-tint-dark-line: #33334d;
-  --p-tint-dark-line-strong: #4c4c68;
-  --p-tint-dark-text: #ededf4;
-  --p-tint-dark-muted: #bcbccb;
-  --p-tint-dark-text-subtle: #a2a2b5;
+  /* Twilight Dark primitives */
+  --pr-dark-canvas: #191532;
+  --pr-dark-surface: #231f40;
+  --pr-dark-surface-subtle: #2e2950;
+  --pr-dark-surface-inset: #1d1939;
+  --pr-dark-line: #3e3863;
+  --pr-dark-line-strong: #625a8f;
+  --pr-dark-text: #faf6ee;
+  --pr-dark-muted: #dcd0c0;
+  --pr-dark-subtle: #b9acc2;
 }
 
 /* Semantic layer · light ------------------------------------------------ */
 :root {
   color-scheme: light;
+  accent-color: var(--accent);
+  scrollbar-color: var(--border-strong) var(--canvas);
 
-  --canvas: var(--indigo-dusk-50);
-  --surface: #ffffff;
-  --surface-subtle: var(--indigo-dusk-100);
-  --surface-inset: rgba(35, 35, 56, 0.04);
-  --border: var(--p-tint-line);
-  --border-strong: var(--p-tint-line-strong);
-  --text: var(--p-tint-text);
-  --text-muted: var(--p-tint-muted);
-  --text-subtle: var(--p-tint-subtle);
+  --canvas: var(--pr-paper-canvas);
+  --surface: var(--pr-paper-surface);
+  --surface-subtle: var(--pr-paper-subtle);
+  --surface-inset: var(--pr-paper-inset);
+  --border: var(--pr-line);
+  --border-strong: var(--pr-line-strong);
+  --text: var(--pr-ink);
+  --text-muted: var(--pr-ink-muted);
+  --text-subtle: var(--pr-ink-subtle);
 
-  --accent: var(--indigo-dusk-700);
-  --accent-strong: var(--indigo-dusk-800);
-  --on-accent: #ffffff;
-  --signal: var(--p-amber-700);
-  --on-signal: #ffffff;
-  --success: #047857;
-  --danger: #dc2626;
-  --focus: var(--indigo-dusk-700);
+  --accent: var(--pr-plum-600);
+  --accent-strong: var(--pr-plum-700);
+  --on-accent: #fffdf9;
+  --signal: var(--pr-terracotta-700);
+  --on-signal: #fffdf9;
+  --success: #2a6345;
+  --danger: #a63446;
+  --focus: var(--pr-plum-700);
 
-  --tone-info-fg: var(--indigo-dusk-700);
-  --tone-info-bg: rgba(97, 89, 213, 0.09);
-  --tone-info-ring: rgba(97, 89, 213, 0.2);
-  --tone-caution-fg: #92400e;
-  --tone-caution-bg: rgba(146, 64, 14, 0.09);
-  --tone-caution-ring: rgba(146, 64, 14, 0.2);
-  --tone-positive-fg: #047857;
-  --tone-positive-bg: rgba(4, 120, 87, 0.09);
-  --tone-positive-ring: rgba(4, 120, 87, 0.18);
-  --tone-negative-fg: #b91c1c;
-  --tone-negative-bg: rgba(185, 28, 28, 0.09);
-  --tone-negative-ring: rgba(185, 28, 28, 0.18);
-  --tone-neutral-fg: var(--p-tint-muted);
-  --tone-neutral-bg: rgba(35, 35, 56, 0.06);
-  --tone-neutral-ring: rgba(35, 35, 56, 0.14);
-  /* Violet shifted toward purple; indigo (blue-leaning) relies on a heavy
-     ring and near-clear fill so it never reads as the info/accent tone. */
-  --tone-violet-fg: #7c2bd6;
-  --tone-violet-bg: rgba(124, 43, 214, 0.09);
-  --tone-violet-ring: rgba(124, 43, 214, 0.22);
-  --tone-indigo-fg: #3f3dbf;
-  --tone-indigo-bg: rgba(63, 61, 191, 0.05);
-  --tone-indigo-ring: rgba(63, 61, 191, 0.4);
-  --tone-sky-fg: #0369a1;
-  --tone-sky-bg: rgba(3, 105, 161, 0.09);
-  --tone-sky-ring: rgba(3, 105, 161, 0.18);
+  --ridge-1: #fce6c7;
+  --ridge-2: #f8e1c0;
+  --ridge-3: rgba(226, 170, 147, 0.42);
+  --ridge-4: rgba(145, 92, 122, 0.22);
 
-  --overlay: rgba(35, 35, 56, 0.5);
+  --tone-info-fg: #6f3e5a;
+  --tone-info-bg: rgba(145, 92, 122, 0.12);
+  --tone-info-ring: rgba(145, 92, 122, 0.28);
+  --tone-caution-fg: #7e4129;
+  --tone-caution-bg: rgba(226, 170, 147, 0.26);
+  --tone-caution-ring: rgba(138, 75, 51, 0.28);
+  --tone-positive-fg: #235c3e;
+  --tone-positive-bg: rgba(42, 99, 69, 0.11);
+  --tone-positive-ring: rgba(42, 99, 69, 0.24);
+  --tone-negative-fg: #8c283b;
+  --tone-negative-bg: rgba(166, 52, 70, 0.11);
+  --tone-negative-ring: rgba(166, 52, 70, 0.26);
+  --tone-neutral-fg: #4e455c;
+  --tone-neutral-bg: rgba(39, 35, 69, 0.06);
+  --tone-neutral-ring: rgba(39, 35, 69, 0.15);
+  --tone-violet-fg: #6b3b75;
+  --tone-violet-bg: rgba(145, 92, 122, 0.15);
+  --tone-violet-ring: rgba(107, 59, 117, 0.28);
+  --tone-indigo-fg: #272345;
+  --tone-indigo-bg: rgba(39, 35, 69, 0.08);
+  --tone-indigo-ring: rgba(39, 35, 69, 0.32);
+  --tone-sky-fg: #27556f;
+  --tone-sky-bg: rgba(39, 85, 111, 0.1);
+  --tone-sky-ring: rgba(39, 85, 111, 0.24);
 
-  --shadow-card: 0 1px 2px rgba(35, 35, 56, 0.06);
-  --shadow-raised: 0 12px 28px -16px rgba(35, 35, 56, 0.26);
-  --shadow-modal: 0 24px 48px -16px rgba(35, 35, 56, 0.3);
+  --overlay: rgba(39, 35, 69, 0.52);
+
+  --shadow-card: 0 1px 2px rgba(39, 35, 69, 0.06);
+  --shadow-raised: 0 10px 24px -14px rgba(39, 35, 69, 0.2);
+  --shadow-modal: 0 24px 48px -16px rgba(39, 35, 69, 0.3);
 
   --app-font: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono-font: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --stroke-top: 4.5rem;
 }
 
-/* Semantic layer · dark ------------------------------------------------- */
+/* Semantic layer · Twilight Dark ---------------------------------------- */
 :root.dark {
   color-scheme: dark;
 
-  --canvas: var(--p-tint-dark-canvas);
-  --surface: var(--p-tint-dark-surface);
-  --surface-subtle: var(--p-tint-dark-surface-subtle);
-  --surface-inset: rgba(199, 197, 255, 0.05);
-  --border: var(--p-tint-dark-line);
-  --border-strong: var(--p-tint-dark-line-strong);
-  --text: var(--p-tint-dark-text);
-  --text-muted: var(--p-tint-dark-muted);
-  --text-subtle: var(--p-tint-dark-text-subtle);
+  --canvas: var(--pr-dark-canvas);
+  --surface: var(--pr-dark-surface);
+  --surface-subtle: var(--pr-dark-surface-subtle);
+  --surface-inset: var(--pr-dark-surface-inset);
+  --border: var(--pr-dark-line);
+  --border-strong: var(--pr-dark-line-strong);
+  --text: var(--pr-dark-text);
+  --text-muted: var(--pr-dark-muted);
+  --text-subtle: var(--pr-dark-subtle);
 
-  --accent: var(--indigo-dusk-400);
-  --accent-strong: var(--indigo-dusk-300);
-  --on-accent: var(--p-tint-dark-surface);
-  --signal: #fbbf24;
-  --on-signal: #1c1405;
-  --success: #34d399;
-  --danger: #f87171;
-  --focus: var(--indigo-dusk-300);
+  --accent: var(--pr-peach);
+  --accent-strong: var(--pr-parchment);
+  --on-accent: var(--pr-twilight);
+  --signal: var(--pr-terracotta);
+  --on-signal: var(--pr-twilight);
+  --success: #7fd4a8;
+  --danger: #f59aa8;
+  --focus: var(--pr-peach);
 
-  --tone-info-fg: var(--indigo-dusk-300);
-  --tone-info-bg: rgba(199, 197, 255, 0.14);
-  --tone-info-ring: rgba(199, 197, 255, 0.3);
-  --tone-caution-fg: #fcd34d;
-  --tone-caution-bg: rgba(251, 191, 36, 0.14);
-  --tone-caution-ring: rgba(251, 191, 36, 0.28);
-  --tone-positive-fg: #6ee7b7;
-  --tone-positive-bg: rgba(52, 211, 153, 0.14);
-  --tone-positive-ring: rgba(52, 211, 153, 0.28);
-  --tone-negative-fg: #fca5a5;
-  --tone-negative-bg: rgba(248, 113, 113, 0.14);
-  --tone-negative-ring: rgba(248, 113, 113, 0.28);
-  --tone-neutral-fg: var(--p-tint-dark-muted);
-  --tone-neutral-bg: rgba(255, 255, 255, 0.06);
-  --tone-neutral-ring: rgba(255, 255, 255, 0.12);
-  --tone-violet-fg: #d0a2ff;
-  --tone-violet-bg: rgba(208, 162, 255, 0.13);
-  --tone-violet-ring: rgba(208, 162, 255, 0.32);
-  --tone-indigo-fg: #a8b4ff;
-  --tone-indigo-bg: rgba(168, 180, 255, 0.06);
-  --tone-indigo-ring: rgba(168, 180, 255, 0.45);
-  --tone-sky-fg: #7dd3fc;
-  --tone-sky-bg: rgba(56, 189, 248, 0.14);
-  --tone-sky-ring: rgba(56, 189, 248, 0.28);
+  --ridge-1: rgba(145, 92, 122, 0.3);
+  --ridge-2: rgba(145, 92, 122, 0.2);
+  --ridge-3: rgba(226, 170, 147, 0.18);
+  --ridge-4: rgba(252, 230, 199, 0.11);
 
-  --overlay: rgba(5, 5, 14, 0.72);
+  --tone-info-fg: #f3c4dc;
+  --tone-info-bg: rgba(145, 92, 122, 0.28);
+  --tone-info-ring: rgba(243, 196, 220, 0.34);
+  --tone-caution-fg: #fce6c7;
+  --tone-caution-bg: rgba(226, 170, 147, 0.18);
+  --tone-caution-ring: rgba(226, 170, 147, 0.36);
+  --tone-positive-fg: #9ce2bc;
+  --tone-positive-bg: rgba(127, 212, 168, 0.14);
+  --tone-positive-ring: rgba(127, 212, 168, 0.28);
+  --tone-negative-fg: #f8b4be;
+  --tone-negative-bg: rgba(217, 107, 126, 0.2);
+  --tone-negative-ring: rgba(248, 180, 190, 0.32);
+  --tone-neutral-fg: #dcd0c0;
+  --tone-neutral-bg: rgba(252, 230, 199, 0.07);
+  --tone-neutral-ring: rgba(252, 230, 199, 0.16);
+  --tone-violet-fg: #e8b8d6;
+  --tone-violet-bg: rgba(145, 92, 122, 0.24);
+  --tone-violet-ring: rgba(232, 184, 214, 0.34);
+  --tone-indigo-fg: #d6cffc;
+  --tone-indigo-bg: rgba(169, 158, 240, 0.12);
+  --tone-indigo-ring: rgba(214, 207, 252, 0.38);
+  --tone-sky-fg: #a4d8ec;
+  --tone-sky-bg: rgba(120, 189, 219, 0.15);
+  --tone-sky-ring: rgba(164, 216, 236, 0.3);
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-raised: 0 12px 28px -16px rgba(0, 0, 0, 0.7);
-  --shadow-modal: 0 24px 48px -16px rgba(0, 0, 0, 0.7);
+  --overlay: rgba(14, 11, 30, 0.76);
+
+  --shadow-card: 0 1px 2px rgba(9, 7, 20, 0.32);
+  --shadow-raised: 0 12px 28px -16px rgba(9, 7, 20, 0.72);
+  --shadow-modal: 0 24px 48px -16px rgba(9, 7, 20, 0.78);
 }
 
 /* Tailwind theme bridge ------------------------------------------------- */
 @theme inline {
   --font-sans: var(--app-font);
+  --font-mono: var(--mono-font);
 
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -188,7 +200,7 @@
   --color-focus: var(--focus);
   --color-overlay: var(--overlay);
 
-  --container-feed: 960px;
+  --container-feed: 1040px;
 
   --color-tone-info-fg: var(--tone-info-fg);
   --color-tone-info-bg: var(--tone-info-bg);
@@ -215,10 +227,10 @@
   --color-tone-sky-bg: var(--tone-sky-bg);
   --color-tone-sky-ring: var(--tone-sky-ring);
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 }
 
 /* Component layer ------------------------------------------------------- */
@@ -253,9 +265,14 @@
   }
 
   .surface-dock {
-    background-color: var(--surface);
+    background-color: var(--surface-subtle);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow-raised);
+    box-shadow: var(--shadow-card);
+  }
+
+  :root.dark .surface-dock {
+    background-color: var(--surface);
+    border-color: var(--border);
   }
 
   .inset-panel {
@@ -283,11 +300,11 @@
   }
 
   .rail-accent {
-    border-left: 2px solid var(--accent);
+    border-left: 3px solid var(--accent);
   }
 
   .rail-signal {
-    border-left: 2px solid var(--signal);
+    border-left: 3px solid var(--signal);
   }
 
   .hairline {
@@ -299,6 +316,19 @@
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .paper-ridges-horizon {
+    display: none;
+  }
+
+  .surface-card,
+  .surface-dock,
+  .surface-modal,
+  .inset-panel {
+    border-color: CanvasText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

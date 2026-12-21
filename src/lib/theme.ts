@@ -1,10 +1,10 @@
 /**
  * Shared theme constants. The hex values mirror the `--canvas` semantic
- * tokens in globals.css (light indigo-dusk-50 `#f5f5ff`, dark tinted canvas
- * `#131322`) because the `<meta name="theme-color">` and the pre-paint init
- * script in layout.tsx cannot read CSS variables. Keep the three places in
- * sync via this module.
+ * tokens in globals.css (Paper Ridges light paper `#faf6ee`, Twilight Dark
+ * canvas `#191532`) because `<meta name="theme-color">` and the pre-paint
+ * init script in layout.tsx cannot read CSS variables. Keep the three places
+ * in sync via this module.
  */
 export const THEME_STORAGE_KEY = "intelligence-update:theme";
-export const THEME_COLOR_LIGHT = "#f5f5ff";
-export const THEME_COLOR_DARK = "#131322";
+export const THEME_COLOR_LIGHT = "#faf6ee";
+export const THEME_COLOR_DARK = "#191532";

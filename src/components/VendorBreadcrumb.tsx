@@ -19,7 +19,7 @@ export function VendorBreadcrumb({
   const parentLabel =
     domain === "hardware" ? dict.breadcrumb.compute : dict.breadcrumb.ai;
   return (
-    <div className="surface-card mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md px-4 py-3">
+    <div className="surface-card mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
       <div>
         <nav
           aria-label={dict.aria.breadcrumb}
