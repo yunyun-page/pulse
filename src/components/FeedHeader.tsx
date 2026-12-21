@@ -102,31 +102,6 @@ export function FeedHeader({
 
   return (
     <header className="relative overflow-hidden border-b border-line bg-surface">
-      {/* Subtle Matcha hills horizon */}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 1280 96"
-        preserveAspectRatio="none"
-        className="matcha-hills-horizon pointer-events-none absolute inset-x-0 bottom-0 h-14 w-full opacity-75 dark:opacity-85"
-      >
-        <path
-          d="M0,48 C220,18 420,72 680,40 C920,12 1100,56 1280,28 L1280,96 L0,96 Z"
-          fill="var(--ridge-1)"
-        />
-        <path
-          d="M0,62 C280,38 510,82 780,52 C1020,26 1160,68 1280,46 L1280,96 L0,96 Z"
-          fill="var(--ridge-2)"
-        />
-        <path
-          d="M0,76 C240,62 490,88 820,68 C1050,54 1180,82 1280,66 L1280,96 L0,96 Z"
-          fill="var(--ridge-3)"
-        />
-        <path
-          d="M0,87 C320,79 610,94 940,82 C1120,75 1210,89 1280,83 L1280,96 L0,96 Z"
-          fill="var(--ridge-4)"
-        />
-      </svg>
-
       <div className="relative z-10 mx-auto max-w-feed px-4 py-3.5 sm:py-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">

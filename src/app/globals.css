@@ -78,11 +78,6 @@
   --danger: var(--mt-clay);
   --focus: var(--mt-primary-strong);
 
-  --ridge-1: rgba(79, 122, 46, 0.14);
-  --ridge-2: rgba(79, 122, 46, 0.22);
-  --ridge-3: rgba(217, 142, 59, 0.18);
-  --ridge-4: rgba(27, 36, 20, 0.06);
-
   --tone-info-fg: #3d6222;
   --tone-info-bg: rgba(79, 122, 46, 0.12);
   --tone-info-ring: rgba(79, 122, 46, 0.28);
@@ -141,11 +136,6 @@
   --success: var(--mt-dark-success);
   --danger: var(--mt-dark-danger);
   --focus: var(--mt-dark-primary-strong);
-
-  --ridge-1: rgba(167, 201, 131, 0.16);
-  --ridge-2: rgba(167, 201, 131, 0.1);
-  --ridge-3: rgba(228, 165, 96, 0.14);
-  --ridge-4: rgba(242, 244, 232, 0.06);
 
   --tone-info-fg: #c0dc9f;
   --tone-info-bg: rgba(167, 201, 131, 0.16);
@@ -327,10 +317,6 @@
 }
 
 @media (forced-colors: active) {
-  .matcha-hills-horizon {
-    display: none;
-  }
-
   .surface-card,
   .surface-dock,
   .surface-modal,
