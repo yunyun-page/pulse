@@ -58,7 +58,7 @@ export function FeedCommandBar({
 }: FeedCommandBarProps) {
   return (
     <div className="command-bar">
-      <div className="mx-auto flex max-w-feed flex-col gap-2 px-4 py-2 sm:flex-row sm:items-center sm:gap-2.5">
+      <div className="mx-auto flex max-w-feed flex-col gap-2 px-4 py-1.5 sm:flex-row sm:items-center sm:gap-2.5">
         <div
           className="inset-panel inline-flex shrink-0 items-center gap-1 rounded-lg p-1"
           role="tablist"

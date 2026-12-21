@@ -369,11 +369,21 @@ export function UpdateFeedClient({
     <div className="min-h-screen pb-16">
       <div
         data-chrome-visible={chromeVisible ? "true" : "false"}
-        onFocusCapture={() => setChromeFocused(true)}
+        onFocusCapture={(event) => {
+          // Mouse clicks also focus controls; only keyboard-visible focus
+          // should pin the chrome and pause scroll-direction hiding.
+          const target = event.target;
+          setChromeFocused(
+            target instanceof HTMLElement && target.matches(":focus-visible")
+          );
+        }}
         onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setChromeFocused(false);
-          }
+          const target = event.relatedTarget;
+          setChromeFocused(
+            target instanceof HTMLElement &&
+              event.currentTarget.contains(target) &&
+              target.matches(":focus-visible")
+          );
         }}
         className={cn(
           "top-chrome sticky top-0 z-30 will-change-transform transition-[transform,box-shadow] duration-200 ease-out",

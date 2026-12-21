@@ -62,6 +62,7 @@ export function Badge({
 }
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "accent" | "signal";
+type ButtonDensity = "default" | "compact";
 
 const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-strong",
@@ -73,16 +74,22 @@ const BUTTON_VARIANT: Record<ButtonVariant, string> = {
 
 export function Button({
   variant = "secondary",
+  density = "default",
   className,
   type = "button",
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  density?: ButtonDensity;
+}) {
   return (
     <button
       type={type}
       className={cn(
-        "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 sm:min-h-9",
+        density === "compact"
+          ? "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 sm:min-h-8"
+          : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 sm:min-h-9",
         BUTTON_VARIANT[variant],
         className
       )}
@@ -154,10 +161,13 @@ export function chipClasses(
 /** Segmented control item — used by both links (domain/locale) and buttons (theme). */
 export function segmentClass(
   active: boolean,
-  tone: "accent" | "signal" = "accent"
+  tone: "accent" | "signal" = "accent",
+  compact = false
 ): string {
   return cn(
-    "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
+    compact
+      ? "inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8"
+      : "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
     active
       ? tone === "accent"
         ? "bg-accent text-on-accent shadow-card"

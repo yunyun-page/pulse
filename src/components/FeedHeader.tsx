@@ -102,8 +102,8 @@ export function FeedHeader({
 
   return (
     <header className="relative overflow-hidden border-b border-line bg-surface">
-      <div className="relative z-10 mx-auto max-w-feed px-4 py-3.5 sm:py-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="relative z-10 mx-auto max-w-feed px-4 py-2.5 sm:py-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <div className="brand-lockup flex shrink-0 items-center gap-2 sm:gap-3">
               <YunyunHubLink responsive />
@@ -122,7 +122,10 @@ export function FeedHeader({
                 href={`${prefix}/ai`}
                 translate="no"
                 aria-current={domain === "ai" ? "page" : undefined}
-                className={cn(segmentClass(domain === "ai"), "rounded-full")}
+                className={cn(
+                  segmentClass(domain === "ai", "accent", true),
+                  "rounded-full"
+                )}
               >
                 <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>AI</span>
@@ -131,7 +134,10 @@ export function FeedHeader({
                 href={`${prefix}/compute`}
                 translate="no"
                 aria-current={domain === "hardware" ? "page" : undefined}
-                className={cn(segmentClass(domain === "hardware"), "rounded-full")}
+                className={cn(
+                  segmentClass(domain === "hardware", "accent", true),
+                  "rounded-full"
+                )}
               >
                 <Cpu aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>{dict.breadcrumb.compute}</span>
@@ -141,6 +147,7 @@ export function FeedHeader({
 
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              density="compact"
               variant="secondary"
               onClick={onOpenSources}
               aria-haspopup="dialog"
@@ -162,7 +169,7 @@ export function FeedHeader({
                 href={localizedHref("en")}
                 onClick={() => rememberLocale("en")}
                 aria-current={locale === "en" ? "page" : undefined}
-                className={segmentClass(locale === "en")}
+                className={segmentClass(locale === "en", "accent", true)}
               >
                 <span>{dict.header.langEn}</span>
               </Link>
@@ -170,7 +177,7 @@ export function FeedHeader({
                 href={localizedHref("ko")}
                 onClick={() => rememberLocale("ko")}
                 aria-current={locale === "ko" ? "page" : undefined}
-                className={segmentClass(locale === "ko")}
+                className={segmentClass(locale === "ko", "accent", true)}
               >
                 <span>{dict.header.langKo}</span>
               </Link>
@@ -188,7 +195,7 @@ export function FeedHeader({
                   onClick={() => onSelectTheme(id)}
                   aria-pressed={theme === id}
                   title={dict.header.themeTitle(label)}
-                  className={segmentClass(theme === id)}
+                  className={segmentClass(theme === id, "accent", true)}
                 >
                   <Icon aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{label}</span>
@@ -198,7 +205,7 @@ export function FeedHeader({
           </div>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-ink-subtle">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-ink-subtle">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>
               {dict.header.lastChecked}{" "}

@@ -292,11 +292,6 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .top-chrome:focus-within {
-    transform: translateY(0);
-    pointer-events: auto;
-  }
-
   .rail-accent {
     border-left: 3px solid var(--accent);
   }
