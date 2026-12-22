@@ -1,14 +1,18 @@
 import { UpdateFeedClient } from "./UpdateFeedClient";
 import { APP_BUILD_ID } from "@/lib/build-info";
-import { buildUpdatesEtag } from "@/lib/http";
+import {
+  computeQueryEtag,
+  prepareInitialFeedData,
+  type RawSearchParams,
+} from "@/lib/feedQuery";
 import {
   buildCollectionJsonLd,
   buildWebsiteJsonLd,
   getDomainRoutePrefix,
-  selectJsonLdItems,
   serializeJsonLd,
   type VendorHubInfo,
 } from "@/lib/seo";
+import { projectClientUpdate } from "@/lib/projection";
 import { getSourcesByDomain } from "@/lib/sources";
 import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
@@ -23,6 +27,7 @@ interface FeedPageShellProps {
   title?: string;
   description?: string;
   path?: string;
+  searchParams?: Promise<RawSearchParams> | RawSearchParams;
 }
 
 /**
@@ -38,23 +43,45 @@ export async function FeedPageShell({
   title,
   description,
   path,
+  searchParams,
 }: FeedPageShellProps) {
-  const store = await readStore(domain);
+  const [store, resolvedSearchParams] = await Promise.all([
+    readStore(domain),
+    searchParams ? Promise.resolve(searchParams) : Promise.resolve(undefined),
+  ]);
   const evaluator = resolveEvaluatorInfo(store);
-  const clientUpdates = hub
-    ? store.updates.filter((item) => item.vendor === hub.vendor)
-    : store.updates;
-  const initialEtag = buildUpdatesEtag(
-    store.lastSyncedAt,
-    clientUpdates.length,
-    APP_BUILD_ID
+  const {
+    initialFilters,
+    initialQuery,
+    initialUpdates,
+    initialTotal,
+    initialHasMore,
+    initialCounts,
+    initialRumorVendors,
+    jsonLdItems,
+  } = prepareInitialFeedData({
+    store,
+    domain,
+    hub,
+    searchParams: resolvedSearchParams,
+  });
+  const initialEtag = await computeQueryEtag({
+    domain,
+    lastSyncedAt: store.lastSyncedAt,
+    query: initialQuery,
+    locale,
+    total: initialTotal,
+    buildId: APP_BUILD_ID,
+  });
+  const clientUpdates = initialUpdates.map((item) =>
+    projectClientUpdate(item, locale)
   );
   const resolvedPath = hub?.path ?? path ?? "";
   const collection = buildCollectionJsonLd({
     name: hub ? `${hub.vendor} Updates · Pulse` : (title ?? ""),
     description: hub ? hub.description : (description ?? ""),
     path: resolvedPath,
-    items: selectJsonLdItems(clientUpdates),
+    items: jsonLdItems,
     breadcrumbs: hub
       ? [
           {
@@ -81,6 +108,11 @@ export async function FeedPageShell({
         locale={locale}
         initialVendor={hub?.vendor}
         initialUpdates={clientUpdates}
+        initialTotal={initialTotal}
+        initialHasMore={initialHasMore}
+        initialCounts={initialCounts}
+        initialRumorVendors={initialRumorVendors}
+        initialFilters={initialFilters}
         initialLastSyncedAt={store.lastSyncedAt}
         initialSyncLogs={store.syncLogs}
         sources={getSourcesByDomain(domain)}

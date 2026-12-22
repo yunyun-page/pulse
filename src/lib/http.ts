@@ -1,11 +1,3 @@
-export function buildUpdatesEtag(
-  lastSyncedAt: string | null,
-  itemCount: number,
-  buildId: string
-): string {
-  return `W/"${lastSyncedAt ?? "none"}-${itemCount}-${buildId}"`;
-}
-
 export function ifNoneMatchMatches(header: string | null, etag: string): boolean {
   if (!header) return false;
   return header.split(",").some((candidate) => {

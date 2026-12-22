@@ -11,7 +11,7 @@
 /*
  * Matcha signature palette:
  *   #F2F4E8 soft matcha paper background   #FBFCF5 rice-milk surface
- *   #4F7A2E ceremonial matcha primary      #D98E3B warm amber accent
+ *   #436A26 ceremonial matcha primary      #D98E3B warm amber accent
  *   #1B2414 deep moss ink
  * Light surfaces stay airy matcha-cream; primary green carries official
  * states and amber carries signals, while #1B2414 serves as both light-mode
@@ -20,7 +20,7 @@
 :root {
   --mt-background: #f2f4e8;
   --mt-surface: #fbfcf5;
-  --mt-primary: #4f7a2e;
+  --mt-primary: #436a26;
   --mt-accent: #d98e3b;
   --mt-text: #1b2414;
 
@@ -29,9 +29,10 @@
   --mt-surface-inset: #eff2e4;
   --mt-line: #d7dfc8;
   --mt-line-strong: #adb99a;
+  --mt-line-control: #758365;
   --mt-ink-muted: #45523a;
   --mt-ink-subtle: #57654a;
-  --mt-primary-strong: #3d6222;
+  --mt-primary-strong: #34541d;
   --mt-primary-deep: #2f5a21;
   --mt-amber-deep: #8a4f14;
   --mt-clay: #a13a2b;
@@ -43,6 +44,7 @@
   --mt-dark-surface-inset: #1e2817;
   --mt-dark-line: #3a4632;
   --mt-dark-line-strong: #5b6b4e;
+  --mt-dark-line-control: #758666;
   --mt-dark-text: #f2f4e8;
   --mt-dark-muted: #c8cfbc;
   --mt-dark-subtle: #a4ae96;
@@ -65,6 +67,7 @@
   --surface-inset: var(--mt-surface-inset);
   --border: var(--mt-line);
   --border-strong: var(--mt-line-strong);
+  --border-control: var(--mt-line-control);
   --text: var(--mt-text);
   --text-muted: var(--mt-ink-muted);
   --text-subtle: var(--mt-ink-subtle);
@@ -124,6 +127,7 @@
   --surface-inset: var(--mt-dark-surface-inset);
   --border: var(--mt-dark-line);
   --border-strong: var(--mt-dark-line-strong);
+  --border-control: var(--mt-dark-line-control);
   --text: var(--mt-dark-text);
   --text-muted: var(--mt-dark-muted);
   --text-subtle: var(--mt-dark-subtle);
@@ -180,6 +184,7 @@
   --color-inset: var(--surface-inset);
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
+  --color-line-control: var(--border-control);
   --color-ink: var(--text);
   --color-ink-muted: var(--text-muted);
   --color-ink-subtle: var(--text-subtle);

@@ -46,8 +46,8 @@ async function withMockBrowser(
 }
 
 const BASE_ARGS: UseFeedPollingArgs = {
-  domain: "ai",
-  initialUpdates: [],
+  activeQueryKey: "domain=ai&track=official&locale=en",
+  loadedCount: 20,
   initialLastSyncedAt: "2026-12-21T17:39:54.899Z",
   initialSyncLogs: [],
   initialEvaluator: { mode: "rule", model: "gemini-4-hydrogen" },
@@ -115,21 +115,54 @@ describe("parseUpdatesResponse", () => {
       lastSyncedAt: 42,
       evaluator: { mode: "bogus", model: 7 },
       buildId: 9,
+      total: -1,
+      hasMore: "yes",
+      counts: { officialStableCount: "bad" },
+      rumorVendors: "OpenAI",
     });
     assert.equal(parsed?.lastSyncedAt, undefined);
     assert.equal(parsed?.evaluator, undefined);
     assert.equal(parsed?.buildId, undefined);
+    assert.equal(parsed?.total, undefined);
+    assert.equal(parsed?.hasMore, undefined);
+    assert.equal(parsed?.counts, undefined);
+    assert.equal(parsed?.rumorVendors, undefined);
+  });
+
+  test("parses pagination metadata, counts, and rumorVendors", () => {
+    const parsed = parseUpdatesResponse({
+      updates: [],
+      total: 120,
+      hasMore: true,
+      counts: {
+        officialStableCount: 120,
+        officialTotalCount: 150,
+        hiddenPrereleaseCount: 30,
+        rumorCount: 100,
+      },
+      rumorVendors: ["OpenAI", 123, "DeepSeek"],
+    });
+    assert.equal(parsed?.total, 120);
+    assert.equal(parsed?.hasMore, true);
+    assert.deepEqual(parsed?.counts, {
+      officialStableCount: 120,
+      officialTotalCount: 150,
+      hiddenPrereleaseCount: 30,
+      rumorCount: 100,
+    });
+    assert.deepEqual(parsed?.rumorVendors, ["OpenAI", "DeepSeek"]);
   });
 });
 
 describe("useFeedPolling", () => {
   test("sends initialEtag in If-None-Match on first poll and skips res.json() on 304", async () => {
-    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-250-build-1"';
+    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-abc123-0-20-120-build-1"';
     const seenRequests: Array<{ url: string; headers?: HeadersInit }> = [];
     let jsonCalls = 0;
 
     const hook = mountFeedPolling({
       ...BASE_ARGS,
+      initialQueryKey: BASE_ARGS.activeQueryKey,
       initialEtag,
     });
 
@@ -152,18 +185,25 @@ describe("useFeedPolling", () => {
     );
 
     assert.equal(seenRequests.length, 1);
-    assert.equal(seenRequests[0].url, "/api/updates?domain=ai");
+    assert.equal(
+      seenRequests[0].url,
+      "/api/updates?domain=ai&track=official&locale=en&offset=0&limit=20"
+    );
     assert.deepEqual(seenRequests[0].headers, { "If-None-Match": initialEtag });
     assert.equal(jsonCalls, 0);
   });
 
-  test("sends vendorScope and initialEtag for vendor hub polls", async () => {
-    const vendorEtag = 'W/"2026-12-21T17:39:54.899Z-12-build-1"';
+  test("sends scopeVendor and initialEtag for vendor hub polls", async () => {
+    const vendorQueryKey =
+      "domain=ai&track=official&locale=en&scopeVendor=OpenAI&vendor=OpenAI";
+    const vendorEtag = 'W/"2026-12-21T17:39:54.899Z-def456-0-20-12-build-1"';
     const seenRequests: Array<{ url: string; headers?: HeadersInit }> = [];
 
     const hook = mountFeedPolling({
       ...BASE_ARGS,
-      vendorScope: "OpenAI",
+      activeQueryKey: vendorQueryKey,
+      initialQueryKey: vendorQueryKey,
+      loadedCount: 12,
       initialEtag: vendorEtag,
     });
 
@@ -185,13 +225,50 @@ describe("useFeedPolling", () => {
     );
 
     assert.equal(seenRequests.length, 1);
-    assert.equal(seenRequests[0].url, "/api/updates?domain=ai&vendor=OpenAI");
+    assert.equal(
+      seenRequests[0].url,
+      `/api/updates?${vendorQueryKey}&offset=0&limit=20`
+    );
     assert.deepEqual(seenRequests[0].headers, { "If-None-Match": vendorEtag });
   });
 
+  test("does not send initialEtag when activeQueryKey differs from initialQueryKey", async () => {
+    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-abc123-0-20-120-build-1"';
+    const seenHeaders: Array<HeadersInit | undefined> = [];
+
+    const hook = mountFeedPolling({
+      ...BASE_ARGS,
+      initialQueryKey: "domain=ai&track=official&locale=en",
+      activeQueryKey: "domain=ai&track=rumor&locale=en",
+      initialEtag,
+    });
+
+    await withMockBrowser(
+      (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seenHeaders.push(init?.headers);
+        return {
+          status: 200,
+          ok: true,
+          headers: new Headers({ ETag: 'W/"rumor-etag"' }),
+          json: async () => ({
+            updates: [],
+            syncLogs: [],
+            lastSyncedAt: BASE_ARGS.initialLastSyncedAt,
+            buildId: BASE_ARGS.initialBuildId,
+          }),
+        } as unknown as Response;
+      }) as typeof fetch,
+      async () => {
+        await hook.refreshFromServer();
+      }
+    );
+
+    assert.deepEqual(seenHeaders, [undefined]);
+  });
+
   test("processes 200 OK when ETag changes and uses the new ETag on subsequent polls", async () => {
-    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-250-build-1"';
-    const updatedEtag = 'W/"2026-12-21T18:00:00.000Z-251-build-2"';
+    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-abc123-0-20-120-build-1"';
+    const updatedEtag = 'W/"2026-12-21T18:00:00.000Z-abc123-0-20-121-build-2"';
     const seenHeaders: Array<HeadersInit | undefined> = [];
     let jsonCalls = 0;
 

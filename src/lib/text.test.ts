@@ -2,10 +2,28 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cleanSummaryLine,
+  decodeHtmlEntities,
   isGenericDevImpact,
   sanitizeSummaryLines,
   truncateAtWord,
 } from "./text";
+
+test("decodeHtmlEntities strips XML 1.0 illegal control chars, surrogates, non-characters, and out-of-range entities", () => {
+  assert.equal(
+    decodeHtmlEntities(
+      "A&#x00;B&#x08;C&#x0B;D&#x0C;E&#x1F;F&#8;G&#xD800;H&#xDFFF;I&#xFFFE;J&#xFFFF;K&#x110000;L&#999999999999999999999;M"
+    ),
+    "ABCDEFGHIJKLM"
+  );
+});
+
+test("decodeHtmlEntities preserves allowed whitespace, named entities, Korean, and emoji", () => {
+  assert.equal(
+    decodeHtmlEntities("Line1&#x09;Tab&#x0A;Line2&#x0D;CR &amp; &#54620;&#44544; &#x1F680;"),
+    "Line1\tTab\nLine2\rCR & 한글 🚀"
+  );
+  assert.equal(decodeHtmlEntities("unknown &notreal; entity"), "unknown &notreal; entity");
+});
 
 test("truncateAtWord cuts on a word boundary and stays within the limit", () => {
   const input =
