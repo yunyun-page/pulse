@@ -16,6 +16,15 @@ const NAMED_ENTITIES: Record<string, string> = {
   ldquo: "“",
 };
 
+function isValidUnicodeScalar(code: number): boolean {
+  return (
+    Number.isInteger(code) &&
+    code > 0 &&
+    code <= 0x10ffff &&
+    (code < 0xd800 || code > 0xdfff)
+  );
+}
+
 /**
  * Decode common named and numeric HTML entities.
  */
@@ -23,11 +32,11 @@ export function decodeHtmlEntities(input: string): string {
   return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (full, entity: string) => {
     if (entity.startsWith("#x") || entity.startsWith("#X")) {
       const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return isValidUnicodeScalar(code) ? String.fromCodePoint(code) : full;
     }
     if (entity.startsWith("#")) {
       const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return isValidUnicodeScalar(code) ? String.fromCodePoint(code) : full;
     }
     return NAMED_ENTITIES[entity] ?? full;
   });

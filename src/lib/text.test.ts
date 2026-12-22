@@ -2,10 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   cleanSummaryLine,
+  decodeHtmlEntities,
   isGenericDevImpact,
   sanitizeSummaryLines,
+  stripHtml,
   truncateAtWord,
 } from "./text";
+
+test("decodeHtmlEntities decodes valid named, decimal, and hexadecimal entities", () => {
+  assert.equal(
+    decodeHtmlEntities("AT&amp;T &lt;AI&gt; &quot;Pulse&quot; &apos;v1&apos; &mdash; &hellip;"),
+    'AT&T <AI> "Pulse" \'v1\' — …'
+  );
+  assert.equal(decodeHtmlEntities("&unknown;"), "&unknown;");
+  assert.equal(decodeHtmlEntities("&#65; &#x42; &#128640; &#x1F680;"), "A B 🚀 🚀");
+  assert.equal(
+    decodeHtmlEntities("&#x1;&#xD7FF;&#xE000;&#x10FFFF;"),
+    `${String.fromCodePoint(0x1)}${String.fromCodePoint(0xd7ff)}${String.fromCodePoint(0xe000)}${String.fromCodePoint(0x10ffff)}`
+  );
+});
+
+test("decodeHtmlEntities preserves out-of-range, surrogate, and NUL numeric entities without throwing", () => {
+  const huge = `&#${"9".repeat(400)};`;
+  assert.equal(decodeHtmlEntities("&#x110000;"), "&#x110000;");
+  assert.equal(decodeHtmlEntities("&#9999999;"), "&#9999999;");
+  assert.equal(decodeHtmlEntities("&#xFFFFFFFF;"), "&#xFFFFFFFF;");
+  assert.equal(decodeHtmlEntities("&#999999999999999999999;"), "&#999999999999999999999;");
+  assert.equal(decodeHtmlEntities(huge), huge);
+  assert.equal(decodeHtmlEntities("&#xD800; &#xDFFF; &#55296;"), "&#xD800; &#xDFFF; &#55296;");
+  assert.equal(decodeHtmlEntities("&#0; &#x0;"), "&#0; &#x0;");
+  assert.equal(
+    decodeHtmlEntities("ok &#65; bad &#x110000; &amp; &#9999999;"),
+    "ok A bad &#x110000; & &#9999999;"
+  );
+});
+
+test("stripHtml handles malformed numeric HTML entities safely", () => {
+  assert.equal(
+    stripHtml("<p>pulse-entity-test &#x110000; and &#9999999; &amp; &#xD800;</p>"),
+    "pulse-entity-test &#x110000; and &#9999999; & &#xD800;"
+  );
+});
 
 test("truncateAtWord cuts on a word boundary and stays within the limit", () => {
   const input =
