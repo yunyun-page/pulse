@@ -10,7 +10,7 @@ import {
   slugifyVendor,
   type VendorHubInfo,
 } from "./vendors";
-import type { Domain, UpdateItem } from "./types";
+import type { ClientUpdateItem, Domain } from "./types";
 
 export { buildVendorHubs, findVendorHub, getDomainRoutePrefix, slugifyVendor };
 export type { VendorHubInfo };
@@ -26,7 +26,9 @@ export const JSON_LD_ITEM_LIMIT = 20;
  * The items the default (Official, pre-releases hidden) feed actually shows.
  * JSON-LD is built from this list so structured data matches the visible DOM.
  */
-export function selectJsonLdItems(updates: readonly UpdateItem[]): UpdateItem[] {
+export function selectJsonLdItems<T extends ClientUpdateItem>(
+  updates: readonly T[]
+): T[] {
   return updates
     .filter((item) => item.track === "official" && !isPrereleaseItem(item))
     .slice(0, JSON_LD_ITEM_LIMIT);
@@ -60,7 +62,7 @@ export function buildCollectionJsonLd(params: {
   name: string;
   description: string;
   path: string;
-  items: UpdateItem[];
+  items: readonly ClientUpdateItem[];
   breadcrumbs?: BreadcrumbEntry[];
 }) {
   const fullUrl = `${SITE_URL}${params.path}`;
@@ -194,7 +196,7 @@ export function buildRssXml(params: {
   description: string;
   sitePath: string;
   feedPath: string;
-  items: UpdateItem[];
+  items: readonly ClientUpdateItem[];
   lastBuildDate?: string | null;
 }): string {
   const channelLink = `${SITE_URL}${params.sitePath}`;

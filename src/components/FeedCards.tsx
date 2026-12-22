@@ -13,9 +13,9 @@ import { isPrereleaseItem } from "@/lib/prerelease";
 import { sanitizeHttpUrl } from "@/lib/url";
 import { Badge, cn } from "./ui";
 import type {
+  ClientUpdateItem,
   CredibilityLevel,
   Importance,
-  UpdateItem,
 } from "@/lib/types";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 
@@ -102,7 +102,7 @@ export function ExternalSourceLink({
   );
 }
 
-function Headline({ item }: { item: UpdateItem }) {
+function Headline({ item }: { item: ClientUpdateItem }) {
   return (
     <>
       <h2 className="mt-2.5 text-base font-semibold leading-snug text-ink sm:text-[17px]">
@@ -146,7 +146,7 @@ export const RumorCard = memo(function RumorCard({
   evaluatorModel,
   dict,
 }: {
-  item: UpdateItem;
+  item: ClientUpdateItem;
   evaluatorModel: string;
   dict: Dictionary;
 }) {
@@ -308,7 +308,7 @@ export const OfficialCard = memo(function OfficialCard({
   item,
   dict,
 }: {
-  item: UpdateItem;
+  item: ClientUpdateItem;
   dict: Dictionary;
 }) {
   const safeItemUrl = sanitizeHttpUrl(item.url);

@@ -8,6 +8,7 @@ import {
   serializeJsonLd,
   type VendorHubInfo,
 } from "@/lib/seo";
+import { projectClientUpdate } from "@/lib/projection";
 import { getSourcesByDomain } from "@/lib/sources";
 import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
@@ -40,9 +41,12 @@ export async function FeedPageShell({
 }: FeedPageShellProps) {
   const store = await readStore(domain);
   const evaluator = resolveEvaluatorInfo(store);
-  const clientUpdates = hub
+  const scopedUpdates = hub
     ? store.updates.filter((item) => item.vendor === hub.vendor)
     : store.updates;
+  const clientUpdates = scopedUpdates.map((item) =>
+    projectClientUpdate(item, locale)
+  );
   const resolvedPath = hub?.path ?? path ?? "";
   const collection = buildCollectionJsonLd({
     name: hub ? `${hub.vendor} Updates · Pulse` : (title ?? ""),

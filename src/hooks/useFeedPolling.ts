@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
 import type {
+  ClientUpdateItem,
   Domain,
   EvaluatorInfo,
   LocalizedFields,
   SyncSourceReport,
-  UpdateItem,
 } from "@/lib/types";
 
 export type { EvaluatorInfo };
@@ -18,7 +19,7 @@ const VISIBILITY_THROTTLE_MS = 30 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 interface UpdatesResponse {
-  updates?: UpdateItem[];
+  updates?: ClientUpdateItem[];
   syncLogs?: SyncSourceReport[];
   lastSyncedAt?: string | null;
   evaluator?: EvaluatorInfo;
@@ -42,7 +43,7 @@ function optionalString(value: unknown): string | undefined {
 /** Keep only usable Korean translation fields; drop the bundle when empty. */
 function parseKoTranslations(
   raw: unknown
-): UpdateItem["translations"] | undefined {
+): ClientUpdateItem["translations"] | undefined {
   if (!isRecord(raw)) return undefined;
   const ko: LocalizedFields = {};
   for (const key of [
@@ -82,11 +83,11 @@ export function parseUpdatesResponse(raw: unknown): UpdatesResponse | null {
       ) {
         return [];
       }
-      const typed = item as unknown as UpdateItem;
+      const typed = item as unknown as ClientUpdateItem;
       return [
         {
           ...typed,
-          audiences: stringArray(item.audiences) as UpdateItem["audiences"],
+          audiences: stringArray(item.audiences) as ClientUpdateItem["audiences"],
           summary: stringArray(item.summary),
           translations: parseKoTranslations(
             isRecord(item.translations) ? item.translations.ko : undefined
@@ -122,9 +123,10 @@ export function parseUpdatesResponse(raw: unknown): UpdatesResponse | null {
 
 export interface UseFeedPollingArgs {
   domain: Domain;
+  locale?: Locale;
   /** When set, only this vendor's items are requested from the API. */
   vendorScope?: string;
-  initialUpdates: UpdateItem[];
+  initialUpdates: ClientUpdateItem[];
   initialLastSyncedAt: string | null;
   initialSyncLogs: SyncSourceReport[];
   initialEvaluator: EvaluatorInfo;
@@ -132,7 +134,7 @@ export interface UseFeedPollingArgs {
 }
 
 export interface UseFeedPollingResult {
-  updates: UpdateItem[];
+  updates: ClientUpdateItem[];
   lastSyncedAt: string | null;
   syncLogs: SyncSourceReport[];
   evaluator: EvaluatorInfo;
@@ -154,6 +156,7 @@ export interface UseFeedPollingResult {
  */
 export function useFeedPolling({
   domain,
+  locale = DEFAULT_LOCALE,
   vendorScope,
   initialUpdates,
   initialLastSyncedAt,
@@ -161,7 +164,7 @@ export function useFeedPolling({
   initialEvaluator,
   initialBuildId,
 }: UseFeedPollingArgs): UseFeedPollingResult {
-  const [updates, setUpdates] = useState<UpdateItem[]>(initialUpdates);
+  const [updates, setUpdates] = useState<ClientUpdateItem[]>(initialUpdates);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(
     initialLastSyncedAt
   );
@@ -198,7 +201,7 @@ export function useFeedPolling({
     setPollStatus("refreshing");
     try {
       const apiDomain = domain === "hardware" ? "compute" : "ai";
-      const params = new URLSearchParams({ domain: apiDomain });
+      const params = new URLSearchParams({ domain: apiDomain, locale });
       if (vendorScope) params.set("vendor", vendorScope);
       const res = await fetch(`/api/updates?${params.toString()}`, {
         cache: "no-cache",
@@ -253,7 +256,7 @@ export function useFeedPolling({
       isPollingRef.current = false;
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [domain, vendorScope, initialBuildId]);
+  }, [domain, locale, vendorScope, initialBuildId]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
