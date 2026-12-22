@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type ScrollDirection = "up" | "down" | "none";
 
@@ -88,7 +88,14 @@ export function useScrollDirectionReveal({
   /** Force the chrome visible (e.g. while a dialog is open or focus is inside). */
   pinned?: boolean;
 } = {}): { visible: boolean; elevated: boolean } {
-  const [state, setState] = useState<ChromeScrollState>(INITIAL_CHROME_SCROLL_STATE);
+  const scrollStateRef = useRef<ChromeScrollState>(INITIAL_CHROME_SCROLL_STATE);
+  const [chromeState, setChromeState] = useState<{
+    visible: boolean;
+    elevated: boolean;
+  }>({
+    visible: INITIAL_CHROME_SCROLL_STATE.visible,
+    elevated: INITIAL_CHROME_SCROLL_STATE.elevated,
+  });
 
   useEffect(() => {
     let rafId: number | null = null;
@@ -96,7 +103,16 @@ export function useScrollDirectionReveal({
     const update = () => {
       rafId = null;
       const scrollY = window.scrollY ?? window.pageYOffset ?? 0;
-      setState((prev) => resolveChromeVisibility(prev, scrollY));
+      const prev = scrollStateRef.current;
+      const next = resolveChromeVisibility(prev, scrollY);
+      scrollStateRef.current = next;
+      if (prev.visible !== next.visible || prev.elevated !== next.elevated) {
+        setChromeState((current) =>
+          current.visible === next.visible && current.elevated === next.elevated
+            ? current
+            : { visible: next.visible, elevated: next.elevated }
+        );
+      }
     };
 
     const onScroll = () => {
@@ -115,7 +131,7 @@ export function useScrollDirectionReveal({
   }, []);
 
   return {
-    visible: pinned || state.visible,
-    elevated: state.elevated,
+    visible: pinned || chromeState.visible,
+    elevated: chromeState.elevated,
   };
 }
