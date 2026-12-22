@@ -1,5 +1,6 @@
 export const en = {
   aria: {
+    yunyunHub: "Go to Yunyun service hub",
     feedDomain: "Feed domain",
     themeMode: "Theme mode",
     feedTracks: "Feed tracks",

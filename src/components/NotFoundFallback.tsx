@@ -13,7 +13,11 @@ export function NotFoundFallback({
   const prefix = locale === "ko" ? "/ko" : "";
   return (
     <main className="relative mx-auto flex max-w-feed flex-col items-start px-4 pb-16 pt-10">
-      <YunyunHubLink size={28} className="fixed left-3 top-3 z-40 h-7 w-7" />
+      <YunyunHubLink
+        label={dict.aria.yunyunHub}
+        size={28}
+        className="fixed left-3 top-3 z-40 h-7 w-7"
+      />
       <div className="surface-card w-full rounded-lg p-8">
         <h1 className="text-lg font-semibold tracking-tight text-ink">
           {dict.notFound.title}
