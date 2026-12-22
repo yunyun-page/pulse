@@ -146,6 +146,156 @@ async function fetchText(
   };
 }
 
+export interface ParseRssOrAtomOptions {
+  stripHtml?: (input: string) => string;
+}
+
+interface LightweightFeedEntry {
+  externalId: string;
+  title: string;
+  url: string;
+  publishedAt: string;
+  publishedAtMs: number;
+  rawBody: string;
+  strippedBody?: string;
+}
+
+function normalizeFeedTitle(
+  rawTitle: string,
+  stripHtmlFn: (input: string) => string
+): string {
+  if (!rawTitle) return "";
+  const cleaned =
+    rawTitle.includes("<") || rawTitle.includes("&") ? stripHtmlFn(rawTitle) : rawTitle;
+  return compactWhitespace(cleaned);
+}
+
+export function parseRssOrAtomFeed(
+  xml: string,
+  source: SourceConfig,
+  prevSnapshot: SourceSnapshot | undefined,
+  limit: number,
+  nowIso: string,
+  options?: ParseRssOrAtomOptions
+): CollectSourceOutput {
+  const stripHtmlFn = options?.stripHtml ?? stripHtml;
+  const parsed = xmlParser.parse(xml) as Record<string, unknown>;
+
+  const rawEntries: LightweightFeedEntry[] = [];
+
+  if (parsed.rss && typeof parsed.rss === "object") {
+    const channel = (parsed.rss as Record<string, unknown>).channel as Record<string, unknown> | undefined;
+    const items = asArray(channel?.item as Record<string, unknown>[]);
+    for (const item of items) {
+      const title = normalizeFeedTitle(extractXmlText(item.title), stripHtmlFn);
+      if (!title) continue;
+
+      const link = extractXmlText(item.link) || source.url;
+      const guid = extractXmlText(item.guid) || link || title;
+      const rawBody =
+        extractXmlText(item["content:encoded"]) ||
+        extractXmlText(item.description) ||
+        extractXmlText(item.summary);
+      const publishedAt = toIsoDate(
+        extractXmlText(item.pubDate) ||
+          extractXmlText(item.published) ||
+          extractXmlText(item["dc:date"])
+      );
+
+      rawEntries.push({
+        externalId: `${source.id}:${guid}`,
+        title,
+        url: link,
+        publishedAt,
+        publishedAtMs: Date.parse(publishedAt),
+        rawBody,
+      });
+    }
+  } else if (parsed.feed && typeof parsed.feed === "object") {
+    const entries = asArray((parsed.feed as Record<string, unknown>).entry as Record<string, unknown>[]);
+    for (const entry of entries) {
+      const title = normalizeFeedTitle(extractXmlText(entry.title), stripHtmlFn);
+      if (!title) continue;
+
+      const link = extractAtomLink(entry.link, source.url);
+      const id = extractXmlText(entry.id) || link || title;
+      const rawBody =
+        extractXmlText(entry.content) ||
+        extractXmlText(entry.summary);
+      const publishedAt = toIsoDate(
+        extractXmlText(entry.published) || extractXmlText(entry.updated)
+      );
+
+      rawEntries.push({
+        externalId: `${source.id}:${id}`,
+        title,
+        url: link,
+        publishedAt,
+        publishedAtMs: Date.parse(publishedAt),
+        rawBody,
+      });
+    }
+  } else {
+    throw new Error("Unrecognized RSS/Atom XML root");
+  }
+
+  const topic = source.topicFilter ?? (source.aiFilter ? "ai" : undefined);
+  const topicRegex =
+    topic === "hardware" ? HARDWARE_TOPIC_REGEX : topic === "ai" ? AI_TOPIC_REGEX : null;
+
+  let filteredEntries: LightweightFeedEntry[];
+  if (!topicRegex) {
+    filteredEntries = rawEntries;
+  } else {
+    filteredEntries = [];
+    for (const entry of rawEntries) {
+      if (topicRegex.test(entry.title)) {
+        filteredEntries.push(entry);
+        continue;
+      }
+      const strippedBody = entry.rawBody ? stripHtmlFn(entry.rawBody).slice(0, 2500) : "";
+      if (topicRegex.test(`${entry.title}\n${strippedBody}`)) {
+        entry.strippedBody = strippedBody;
+        filteredEntries.push(entry);
+      }
+    }
+  }
+
+  const fetchedCount = filteredEntries.length;
+  filteredEntries.sort((a, b) => b.publishedAtMs - a.publishedAtMs);
+
+  const sliced = filteredEntries.slice(0, limit);
+  const candidates: RawCandidate[] = sliced.map((entry) => {
+    const strippedBody =
+      entry.strippedBody ?? (entry.rawBody ? stripHtmlFn(entry.rawBody).slice(0, 2500) : "");
+    return {
+      externalId: entry.externalId,
+      title: entry.title,
+      url: entry.url,
+      publishedAt: entry.publishedAt,
+      rawText: strippedBody || entry.title,
+      contentHash: sha256(`${entry.title}\n${strippedBody}`),
+    };
+  });
+
+  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
+  for (const c of candidates) {
+    seenSet.add(c.externalId);
+  }
+
+  return {
+    candidates,
+    fetchedCount,
+    nextSnapshot: {
+      sourceId: source.id,
+      lastCheckedAt: nowIso,
+      lastSuccessAt: nowIso,
+      lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
+      seenIds: Array.from(seenSet).slice(-500),
+    },
+  };
+}
+
 async function collectRssOrAtom(
   source: SourceConfig,
   prevSnapshot: SourceSnapshot | undefined,
@@ -159,91 +309,11 @@ async function collectRssOrAtom(
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }
-  const parsed = xmlParser.parse(fetched.text) as Record<string, unknown>;
-
-  const rawItems: RawCandidate[] = [];
-
-  if (parsed.rss && typeof parsed.rss === "object") {
-    const channel = (parsed.rss as Record<string, unknown>).channel as Record<string, unknown> | undefined;
-    const items = asArray(channel?.item as Record<string, unknown>[]);
-    for (const item of items) {
-      const title = compactWhitespace(stripHtml(extractXmlText(item.title)));
-      const link = extractXmlText(item.link) || source.url;
-      const guid = extractXmlText(item.guid) || link || title;
-      const rawDesc =
-        extractXmlText(item["content:encoded"]) ||
-        extractXmlText(item.description) ||
-        extractXmlText(item.summary);
-      const rawText = stripHtml(rawDesc).slice(0, 2500);
-      const publishedAt = toIsoDate(
-        extractXmlText(item.pubDate) ||
-          extractXmlText(item.published) ||
-          extractXmlText(item["dc:date"])
-      );
-
-      if (!title) continue;
-      rawItems.push({
-        externalId: `${source.id}:${guid}`,
-        title,
-        url: link,
-        publishedAt,
-        rawText: rawText || title,
-        contentHash: sha256(`${title}\n${rawText}`),
-      });
-    }
-  } else if (parsed.feed && typeof parsed.feed === "object") {
-    const entries = asArray((parsed.feed as Record<string, unknown>).entry as Record<string, unknown>[]);
-    for (const entry of entries) {
-      const title = compactWhitespace(stripHtml(extractXmlText(entry.title)));
-      const link = extractAtomLink(entry.link, source.url);
-      const id = extractXmlText(entry.id) || link || title;
-      const rawBody =
-        extractXmlText(entry.content) ||
-        extractXmlText(entry.summary);
-      const rawText = stripHtml(rawBody).slice(0, 2500);
-      const publishedAt = toIsoDate(
-        extractXmlText(entry.published) || extractXmlText(entry.updated)
-      );
-
-      if (!title) continue;
-      rawItems.push({
-        externalId: `${source.id}:${id}`,
-        title,
-        url: link,
-        publishedAt,
-        rawText: rawText || title,
-        contentHash: sha256(`${title}\n${rawText}`),
-      });
-    }
-  } else {
-    throw new Error("Unrecognized RSS/Atom XML root");
-  }
-
-  const topic = source.topicFilter ?? (source.aiFilter ? "ai" : undefined);
-  const topicRegex =
-    topic === "hardware" ? HARDWARE_TOPIC_REGEX : topic === "ai" ? AI_TOPIC_REGEX : null;
-  const filteredItems = topicRegex
-    ? rawItems.filter((item) => topicRegex.test(`${item.title}\n${item.rawText}`))
-    : rawItems;
-
-  filteredItems.sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
-  );
-  const candidates = filteredItems.slice(0, limit);
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
+  const output = parseRssOrAtomFeed(fetched.text, source, prevSnapshot, limit, nowIso);
   return {
-    candidates,
-    fetchedCount: filteredItems.length,
+    ...output,
     nextSnapshot: {
-      sourceId: source.id,
-      lastCheckedAt: nowIso,
-      lastSuccessAt: nowIso,
-      lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      ...output.nextSnapshot,
       ...(fetched.etag ? { etag: fetched.etag } : {}),
       ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
