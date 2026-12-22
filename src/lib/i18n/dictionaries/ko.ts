@@ -108,6 +108,7 @@ export const ko: Dictionary = {
     caveat: "주의 / 미확인 사항",
     developerNote: "개발자 노트",
     readSource: "원문 읽기",
+    opensInNewTab: "새 탭에서 열림",
     corroborated: (count) => `복수 교차 확인 · ${count}개 소스`,
     evaluatedByOpenRouter: (model) => `OpenRouter 평가 (${model})`,
     evaluatedByGemini: (model) => `Gemini 평가 (${model})`,

@@ -46,8 +46,61 @@ const FOOTER_CLASS =
   "mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3";
 const SOURCE_LINK =
   "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-8";
+const RUMOR_SOURCE_LINK =
+  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-8";
 const CORROBORATION_LINK =
   "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg transition-colors duration-150 hover:bg-tone-pine-bg sm:min-h-8";
+
+function resolveLinkContext(
+  ...candidates: Array<string | undefined>
+): string | undefined {
+  for (const candidate of candidates) {
+    const trimmed = candidate?.trim();
+    if (trimmed) return trimmed;
+  }
+  return undefined;
+}
+
+export function ExternalSourceLink({
+  href,
+  label,
+  context,
+  opensInNewTab,
+  className,
+  iconClassName = "h-3.5 w-3.5",
+  title,
+  noTranslateLabel = false,
+}: {
+  href: string;
+  label: string;
+  context?: string;
+  opensInNewTab: string;
+  className: string;
+  iconClassName?: string;
+  title?: string;
+  noTranslateLabel?: boolean;
+}) {
+  const trimmedLabel = label.trim();
+  const trimmedContext = context?.trim();
+  const srContext =
+    trimmedContext && trimmedContext !== trimmedLabel
+      ? `: ${trimmedContext} (${opensInNewTab})`
+      : ` (${opensInNewTab})`;
+
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={title?.trim() || undefined}
+      className={className}
+    >
+      <span translate={noTranslateLabel ? "no" : undefined}>{label}</span>
+      <span className="sr-only">{srContext}</span>
+      <ExternalLink aria-hidden="true" className={iconClassName} />
+    </a>
+  );
+}
 
 function Headline({ item }: { item: UpdateItem }) {
   return (
@@ -214,30 +267,36 @@ export const RumorCard = memo(function RumorCard({
                 );
               }
               return (
-                <a
+                <ExternalSourceLink
                   key={`${src.sourceId}:${src.url}`}
                   href={safeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  translate="no"
+                  label={src.sourceName}
+                  context={resolveLinkContext(
+                    src.title,
+                    item.headline,
+                    item.title,
+                    item.sourceName
+                  )}
+                  opensInNewTab={dict.cards.opensInNewTab}
                   title={src.title}
                   className={CORROBORATION_LINK}
-                >
-                  <span>{src.sourceName}</span>
-                  <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                </a>
+                  iconClassName="h-3 w-3"
+                  noTranslateLabel
+                />
               );
             })
           ) : safeItemUrl ? (
-            <a
+            <ExternalSourceLink
               href={safeItemUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-8"
-            >
-              <span>{dict.cards.readSource}</span>
-              <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-            </a>
+              label={dict.cards.readSource}
+              context={resolveLinkContext(
+                item.headline,
+                item.title,
+                item.sourceName
+              )}
+              opensInNewTab={dict.cards.opensInNewTab}
+              className={RUMOR_SOURCE_LINK}
+            />
           ) : null}
         </div>
       </div>
@@ -301,15 +360,17 @@ export const OfficialCard = memo(function OfficialCard({
         </div>
 
         {safeItemUrl ? (
-          <a
+          <ExternalSourceLink
             href={safeItemUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            label={dict.cards.readSource}
+            context={resolveLinkContext(
+              item.headline,
+              item.title,
+              item.sourceName
+            )}
+            opensInNewTab={dict.cards.opensInNewTab}
             className={SOURCE_LINK}
-          >
-            <span>{dict.cards.readSource}</span>
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-          </a>
+          />
         ) : null}
       </div>
     </article>
