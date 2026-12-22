@@ -99,6 +99,7 @@ export const en = {
     caveat: "Caveat / Unconfirmed",
     developerNote: "Developer Note",
     readSource: "Read Source",
+    opensInNewTab: "opens in a new tab",
     corroborated: (count: number) => `Corroborated · ${count} Sources`,
     evaluatedByOpenRouter: (model: string) => `Evaluated by OpenRouter (${model})`,
     evaluatedByGemini: (model: string) => `Evaluated by Gemini (${model})`,
