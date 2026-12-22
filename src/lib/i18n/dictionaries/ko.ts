@@ -3,10 +3,16 @@ import type { Dictionary } from "./en";
 export const ko: Dictionary = {
   aria: {
     yunyunHub: "윤윤 서비스 허브로 이동",
+    skipToMain: "본문으로 건너뛰기",
     feedDomain: "피드 분야",
     themeMode: "테마 모드",
+    feedControls: "피드 컨트롤",
     feedTracks: "피드 트랙",
     searchUpdates: "업데이트 검색",
+    feedFilters: "피드 필터",
+    audienceFilter: "대상별 필터",
+    credibilityFilter: "신뢰도별 필터",
+    vendorFilter: "벤더별 필터",
     breadcrumb: "이동 경로",
     clearSearch: "검색 지우기",
     close: "닫기",
