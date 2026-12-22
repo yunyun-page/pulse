@@ -5,7 +5,6 @@ import type { RawCandidate, SourceConfig, SourceSnapshot } from "./types";
 const REQUEST_HEADERS = {
   "User-Agent": "PulseBot/0.1 (+https://pulse.yunyun.page)",
   Accept: "application/rss+xml, application/atom+xml, application/xml, application/json, text/html, */*",
-  "Cache-Control": "no-cache",
 };
 
 const AI_TOPIC_REGEX =
@@ -66,15 +65,85 @@ function extractAtomLink(linkField: unknown, fallbackUrl: string): string {
   return fallbackUrl;
 }
 
-async function fetchText(url: string): Promise<string> {
+export interface ConditionalValidators {
+  etag?: string;
+  lastModified?: string;
+}
+
+export type FetchTextResult =
+  | {
+      notModified: true;
+      etag?: string;
+      lastModified?: string;
+    }
+  | {
+      notModified: false;
+      text: string;
+      etag?: string;
+      lastModified?: string;
+    };
+
+function buildNotModifiedOutput(
+  source: SourceConfig,
+  prevSnapshot: SourceSnapshot | undefined,
+  nowIso: string,
+  validators: ConditionalValidators
+): CollectSourceOutput {
+  return {
+    candidates: [],
+    fetchedCount: 0,
+    nextSnapshot: {
+      sourceId: source.id,
+      lastCheckedAt: nowIso,
+      lastSuccessAt: nowIso,
+      lastHash: prevSnapshot?.lastHash,
+      seenIds: prevSnapshot?.seenIds ?? [],
+      ...(validators.etag ? { etag: validators.etag } : {}),
+      ...(validators.lastModified ? { lastModified: validators.lastModified } : {}),
+    },
+  };
+}
+
+async function fetchText(
+  url: string,
+  validators?: ConditionalValidators
+): Promise<FetchTextResult> {
+  const headers: Record<string, string> = { ...REQUEST_HEADERS };
+  const prevEtag = validators?.etag?.trim() || undefined;
+  const prevLastModified = validators?.lastModified?.trim() || undefined;
+  if (prevEtag) {
+    headers["If-None-Match"] = prevEtag;
+  }
+  if (prevLastModified) {
+    headers["If-Modified-Since"] = prevLastModified;
+  }
+
   const res = await fetch(url, {
-    headers: REQUEST_HEADERS,
+    headers,
     signal: AbortSignal.timeout(10000),
   });
+
+  const responseEtag = res.headers.get("etag")?.trim() || undefined;
+  const responseLastModified = res.headers.get("last-modified")?.trim() || undefined;
+
+  if (res.status === 304) {
+    return {
+      notModified: true,
+      etag: responseEtag ?? prevEtag,
+      lastModified: responseLastModified ?? prevLastModified,
+    };
+  }
+
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText}`);
   }
-  return res.text();
+
+  return {
+    notModified: false,
+    text: await res.text(),
+    etag: responseEtag,
+    lastModified: responseLastModified,
+  };
 }
 
 async function collectRssOrAtom(
@@ -83,8 +152,14 @@ async function collectRssOrAtom(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const xml = await fetchText(source.url);
-  const parsed = xmlParser.parse(xml) as Record<string, unknown>;
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const parsed = xmlParser.parse(fetched.text) as Record<string, unknown>;
 
   const rawItems: RawCandidate[] = [];
 
@@ -169,6 +244,8 @@ async function collectRssOrAtom(
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
       seenIds: Array.from(seenSet).slice(-500),
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -201,8 +278,14 @@ async function collectOpenRouterModels(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const text = await fetchText(source.url);
-  const json = JSON.parse(text) as { data?: OpenRouterModel[] };
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const json = JSON.parse(fetched.text) as { data?: OpenRouterModel[] };
   const models = Array.isArray(json.data) ? json.data : [];
 
   const sorted = [...models].sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
@@ -248,6 +331,8 @@ async function collectOpenRouterModels(
       lastSuccessAt: nowIso,
       lastHash: sha256(allIds.slice(0, 50).join("|")),
       seenIds: allIds.slice(0, 1500),
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -258,7 +343,14 @@ async function collectHtmlChangelog(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const html = await fetchText(source.url);
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const html = fetched.text;
   const candidates: RawCandidate[] = [];
   const seenUrls = new Set<string>();
 
@@ -345,6 +437,8 @@ async function collectHtmlChangelog(
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
       seenIds: Array.from(seenSet).slice(-500),
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -366,8 +460,14 @@ async function collectHnAlgolia(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const text = await fetchText(source.url);
-  const json = JSON.parse(text) as { hits?: HnHit[] };
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const json = JSON.parse(fetched.text) as { hits?: HnHit[] };
   const hits = Array.isArray(json.hits) ? json.hits : [];
 
   const hnTopicRegex =
@@ -419,6 +519,8 @@ async function collectHnAlgolia(
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
       seenIds: Array.from(seenSet).slice(-500),
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -442,8 +544,14 @@ async function collectHfDailyPapers(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const text = await fetchText(source.url);
-  const entries = JSON.parse(text) as HfDailyPaperEntry[];
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const entries = JSON.parse(fetched.text) as HfDailyPaperEntry[];
   const list = Array.isArray(entries) ? entries : [];
 
   const sorted = [...list].sort(
@@ -490,6 +598,8 @@ async function collectHfDailyPapers(
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
       seenIds: Array.from(seenSet).slice(-500),
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
