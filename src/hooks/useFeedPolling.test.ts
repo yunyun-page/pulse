@@ -63,9 +63,41 @@ describe("parseUpdatesResponse", () => {
       lastSyncedAt: 42,
       evaluator: { mode: "bogus", model: 7 },
       buildId: 9,
+      total: -1,
+      hasMore: "yes",
+      counts: { officialStableCount: "bad" },
+      rumorVendors: "OpenAI",
     });
     assert.equal(parsed?.lastSyncedAt, undefined);
     assert.equal(parsed?.evaluator, undefined);
     assert.equal(parsed?.buildId, undefined);
+    assert.equal(parsed?.total, undefined);
+    assert.equal(parsed?.hasMore, undefined);
+    assert.equal(parsed?.counts, undefined);
+    assert.equal(parsed?.rumorVendors, undefined);
+  });
+
+  test("parses pagination metadata, counts, and rumorVendors", () => {
+    const parsed = parseUpdatesResponse({
+      updates: [],
+      total: 120,
+      hasMore: true,
+      counts: {
+        officialStableCount: 120,
+        officialTotalCount: 150,
+        hiddenPrereleaseCount: 30,
+        rumorCount: 100,
+      },
+      rumorVendors: ["OpenAI", 123, "DeepSeek"],
+    });
+    assert.equal(parsed?.total, 120);
+    assert.equal(parsed?.hasMore, true);
+    assert.deepEqual(parsed?.counts, {
+      officialStableCount: 120,
+      officialTotalCount: 150,
+      hiddenPrereleaseCount: 30,
+      rumorCount: 100,
+    });
+    assert.deepEqual(parsed?.rumorVendors, ["OpenAI", "DeepSeek"]);
   });
 });

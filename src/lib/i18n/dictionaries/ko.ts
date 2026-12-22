@@ -2,10 +2,17 @@ import type { Dictionary } from "./en";
 
 export const ko: Dictionary = {
   aria: {
+    yunyunHub: "윤윤 서비스 허브로 이동",
+    skipToMain: "본문으로 건너뛰기",
     feedDomain: "피드 분야",
     themeMode: "테마 모드",
+    feedControls: "피드 컨트롤",
     feedTracks: "피드 트랙",
     searchUpdates: "업데이트 검색",
+    feedFilters: "피드 필터",
+    audienceFilter: "대상별 필터",
+    credibilityFilter: "신뢰도별 필터",
+    vendorFilter: "벤더별 필터",
     breadcrumb: "이동 경로",
     clearSearch: "검색 지우기",
     close: "닫기",
@@ -101,6 +108,7 @@ export const ko: Dictionary = {
     caveat: "주의 / 미확인 사항",
     developerNote: "개발자 노트",
     readSource: "원문 읽기",
+    opensInNewTab: "새 탭에서 열림",
     corroborated: (count) => `복수 교차 확인 · ${count}개 소스`,
     evaluatedByOpenRouter: (model) => `OpenRouter 평가 (${model})`,
     evaluatedByGemini: (model) => `Gemini 평가 (${model})`,
@@ -128,6 +136,12 @@ export const ko: Dictionary = {
     resetHint: "필터를 초기화하거나 다른 검색어를 시도해 보세요.",
     resetFilters: "필터 초기화",
     noResultsFor: (query) => `“${query}”에 대한 결과가 없습니다`,
+  },
+  status: {
+    resultsCount: (count) => `${count}개의 업데이트가 필터와 일치합니다.`,
+    searchResultsCount: (count, query) =>
+      `“${query}”에 대한 업데이트 ${count}개를 찾았습니다.`,
+    refreshRecovered: "피드 연결이 복구되었습니다. 업데이트가 최신 상태입니다.",
   },
   loadMore: "업데이트 더 불러오기",
   breadcrumb: {

@@ -1,9 +1,16 @@
 export const en = {
   aria: {
+    yunyunHub: "Go to Yunyun service hub",
+    skipToMain: "Skip to main content",
     feedDomain: "Feed domain",
     themeMode: "Theme mode",
+    feedControls: "Feed controls",
     feedTracks: "Feed tracks",
     searchUpdates: "Search updates",
+    feedFilters: "Feed filters",
+    audienceFilter: "Filter by audience",
+    credibilityFilter: "Filter by credibility",
+    vendorFilter: "Filter by vendor",
     breadcrumb: "Breadcrumb",
     clearSearch: "Clear search",
     close: "Close",
@@ -99,6 +106,7 @@ export const en = {
     caveat: "Caveat / Unconfirmed",
     developerNote: "Developer Note",
     readSource: "Read Source",
+    opensInNewTab: "opens in a new tab",
     corroborated: (count: number) => `Corroborated · ${count} Sources`,
     evaluatedByOpenRouter: (model: string) => `Evaluated by OpenRouter (${model})`,
     evaluatedByGemini: (model: string) => `Evaluated by Gemini (${model})`,
@@ -126,6 +134,17 @@ export const en = {
     resetHint: "Reset filters or try a different search query.",
     resetFilters: "Reset Filters",
     noResultsFor: (query: string) => `No results for “${query}”`,
+  },
+  status: {
+    resultsCount: (count: number) =>
+      count === 1
+        ? "1 update matches your filters."
+        : `${count} updates match your filters.`,
+    searchResultsCount: (count: number, query: string) =>
+      count === 1
+        ? `1 update found for “${query}”.`
+        : `${count} updates found for “${query}”.`,
+    refreshRecovered: "Feed connection restored. Updates are up to date.",
   },
   loadMore: "Load more updates",
   breadcrumb: {

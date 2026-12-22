@@ -1,11 +1,11 @@
 import { XMLParser } from "fast-xml-parser";
 import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
+import { sanitizeHttpUrl } from "./url";
 import type { RawCandidate, SourceConfig, SourceSnapshot } from "./types";
 
 const REQUEST_HEADERS = {
   "User-Agent": "PulseBot/0.1 (+https://pulse.yunyun.page)",
   Accept: "application/rss+xml, application/atom+xml, application/xml, application/json, text/html, */*",
-  "Cache-Control": "no-cache",
 };
 
 const AI_TOPIC_REGEX =
@@ -49,95 +49,200 @@ function extractXmlText(val: unknown): string {
 function extractAtomLink(linkField: unknown, fallbackUrl: string): string {
   const links = asArray(linkField);
   for (const link of links) {
-    if (typeof link === "string" && link.startsWith("http")) return link;
+    if (typeof link === "string") {
+      const safe = sanitizeHttpUrl(link);
+      if (safe) return safe;
+    }
     if (link && typeof link === "object") {
       const obj = link as Record<string, unknown>;
       const rel = obj["@_rel"];
       const href = obj["@_href"];
       if (typeof href === "string" && (!rel || rel === "alternate")) {
-        return href;
+        const safe = sanitizeHttpUrl(href);
+        if (safe) return safe;
       }
     }
   }
-  const firstObj = links.find((l) => l && typeof l === "object") as Record<string, unknown> | undefined;
-  if (firstObj && typeof firstObj["@_href"] === "string") {
-    return firstObj["@_href"];
+  for (const link of links) {
+    if (link && typeof link === "object") {
+      const href = (link as Record<string, unknown>)["@_href"];
+      if (typeof href === "string") {
+        const safe = sanitizeHttpUrl(href);
+        if (safe) return safe;
+      }
+    }
   }
-  return fallbackUrl;
+  return sanitizeHttpUrl(fallbackUrl);
 }
 
-async function fetchText(url: string): Promise<string> {
+export interface ConditionalValidators {
+  etag?: string;
+  lastModified?: string;
+}
+
+export type FetchTextResult =
+  | {
+      notModified: true;
+      etag?: string;
+      lastModified?: string;
+    }
+  | {
+      notModified: false;
+      text: string;
+      etag?: string;
+      lastModified?: string;
+    };
+
+function buildNotModifiedOutput(
+  source: SourceConfig,
+  prevSnapshot: SourceSnapshot | undefined,
+  nowIso: string,
+  validators: ConditionalValidators
+): CollectSourceOutput {
+  return {
+    candidates: [],
+    fetchedCount: 0,
+    nextSnapshot: {
+      sourceId: source.id,
+      lastCheckedAt: nowIso,
+      lastSuccessAt: nowIso,
+      lastHash: prevSnapshot?.lastHash,
+      seenIds: prevSnapshot?.seenIds ?? [],
+      ...(validators.etag ? { etag: validators.etag } : {}),
+      ...(validators.lastModified ? { lastModified: validators.lastModified } : {}),
+    },
+  };
+}
+
+async function fetchText(
+  url: string,
+  validators?: ConditionalValidators
+): Promise<FetchTextResult> {
+  const headers: Record<string, string> = { ...REQUEST_HEADERS };
+  const prevEtag = validators?.etag?.trim() || undefined;
+  const prevLastModified = validators?.lastModified?.trim() || undefined;
+  if (prevEtag) {
+    headers["If-None-Match"] = prevEtag;
+  }
+  if (prevLastModified) {
+    headers["If-Modified-Since"] = prevLastModified;
+  }
+
   const res = await fetch(url, {
-    headers: REQUEST_HEADERS,
+    headers,
     signal: AbortSignal.timeout(10000),
   });
+
+  const responseEtag = res.headers.get("etag")?.trim() || undefined;
+  const responseLastModified = res.headers.get("last-modified")?.trim() || undefined;
+
+  if (res.status === 304) {
+    return {
+      notModified: true,
+      etag: responseEtag ?? prevEtag,
+      lastModified: responseLastModified ?? prevLastModified,
+    };
+  }
+
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} ${res.statusText}`);
   }
-  return res.text();
+
+  return {
+    notModified: false,
+    text: await res.text(),
+    etag: responseEtag,
+    lastModified: responseLastModified,
+  };
 }
 
-async function collectRssOrAtom(
+export interface ParseRssOrAtomOptions {
+  stripHtml?: (input: string) => string;
+}
+
+interface LightweightFeedEntry {
+  externalId: string;
+  title: string;
+  url: string;
+  publishedAt: string;
+  publishedAtMs: number;
+  rawBody: string;
+  strippedBody?: string;
+}
+
+function normalizeFeedTitle(
+  rawTitle: string,
+  stripHtmlFn: (input: string) => string
+): string {
+  if (!rawTitle) return "";
+  const cleaned =
+    rawTitle.includes("<") || rawTitle.includes("&") ? stripHtmlFn(rawTitle) : rawTitle;
+  return compactWhitespace(cleaned);
+}
+
+export function parseRssOrAtomFeed(
+  xml: string,
   source: SourceConfig,
   prevSnapshot: SourceSnapshot | undefined,
   limit: number,
-  nowIso: string
-): Promise<CollectSourceOutput> {
-  const xml = await fetchText(source.url);
+  nowIso: string,
+  options?: ParseRssOrAtomOptions
+): CollectSourceOutput {
+  const stripHtmlFn = options?.stripHtml ?? stripHtml;
   const parsed = xmlParser.parse(xml) as Record<string, unknown>;
 
-  const rawItems: RawCandidate[] = [];
+  const rawEntries: LightweightFeedEntry[] = [];
 
   if (parsed.rss && typeof parsed.rss === "object") {
     const channel = (parsed.rss as Record<string, unknown>).channel as Record<string, unknown> | undefined;
     const items = asArray(channel?.item as Record<string, unknown>[]);
     for (const item of items) {
-      const title = compactWhitespace(stripHtml(extractXmlText(item.title)));
-      const link = extractXmlText(item.link) || source.url;
+      const title = normalizeFeedTitle(extractXmlText(item.title), stripHtmlFn);
+      if (!title) continue;
+
+      const link = sanitizeHttpUrl(extractXmlText(item.link), source.url);
       const guid = extractXmlText(item.guid) || link || title;
-      const rawDesc =
+      const rawBody =
         extractXmlText(item["content:encoded"]) ||
         extractXmlText(item.description) ||
         extractXmlText(item.summary);
-      const rawText = stripHtml(rawDesc).slice(0, 2500);
       const publishedAt = toIsoDate(
         extractXmlText(item.pubDate) ||
           extractXmlText(item.published) ||
           extractXmlText(item["dc:date"])
       );
 
-      if (!title) continue;
-      rawItems.push({
+      rawEntries.push({
         externalId: `${source.id}:${guid}`,
         title,
         url: link,
         publishedAt,
-        rawText: rawText || title,
-        contentHash: sha256(`${title}\n${rawText}`),
+        publishedAtMs: Date.parse(publishedAt),
+        rawBody,
       });
     }
   } else if (parsed.feed && typeof parsed.feed === "object") {
     const entries = asArray((parsed.feed as Record<string, unknown>).entry as Record<string, unknown>[]);
     for (const entry of entries) {
-      const title = compactWhitespace(stripHtml(extractXmlText(entry.title)));
+      const title = normalizeFeedTitle(extractXmlText(entry.title), stripHtmlFn);
+      if (!title) continue;
+
       const link = extractAtomLink(entry.link, source.url);
       const id = extractXmlText(entry.id) || link || title;
       const rawBody =
         extractXmlText(entry.content) ||
         extractXmlText(entry.summary);
-      const rawText = stripHtml(rawBody).slice(0, 2500);
       const publishedAt = toIsoDate(
         extractXmlText(entry.published) || extractXmlText(entry.updated)
       );
 
-      if (!title) continue;
-      rawItems.push({
+      rawEntries.push({
         externalId: `${source.id}:${id}`,
         title,
         url: link,
         publishedAt,
-        rawText: rawText || title,
-        contentHash: sha256(`${title}\n${rawText}`),
+        publishedAtMs: Date.parse(publishedAt),
+        rawBody,
       });
     }
   } else {
@@ -147,28 +252,75 @@ async function collectRssOrAtom(
   const topic = source.topicFilter ?? (source.aiFilter ? "ai" : undefined);
   const topicRegex =
     topic === "hardware" ? HARDWARE_TOPIC_REGEX : topic === "ai" ? AI_TOPIC_REGEX : null;
-  const filteredItems = topicRegex
-    ? rawItems.filter((item) => topicRegex.test(`${item.title}\n${item.rawText}`))
-    : rawItems;
 
-  filteredItems.sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
-  );
-  const candidates = filteredItems.slice(0, limit);
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
+  let filteredEntries: LightweightFeedEntry[];
+  if (!topicRegex) {
+    filteredEntries = rawEntries;
+  } else {
+    filteredEntries = [];
+    for (const entry of rawEntries) {
+      if (topicRegex.test(entry.title)) {
+        filteredEntries.push(entry);
+        continue;
+      }
+      const strippedBody = entry.rawBody ? stripHtmlFn(entry.rawBody).slice(0, 2500) : "";
+      if (topicRegex.test(`${entry.title}\n${strippedBody}`)) {
+        entry.strippedBody = strippedBody;
+        filteredEntries.push(entry);
+      }
+    }
   }
+
+  const fetchedCount = filteredEntries.length;
+  filteredEntries.sort((a, b) => b.publishedAtMs - a.publishedAtMs);
+
+  const sliced = filteredEntries.slice(0, limit);
+  const candidates: RawCandidate[] = sliced.map((entry) => {
+    const strippedBody =
+      entry.strippedBody ?? (entry.rawBody ? stripHtmlFn(entry.rawBody).slice(0, 2500) : "");
+    return {
+      externalId: entry.externalId,
+      title: entry.title,
+      url: entry.url,
+      publishedAt: entry.publishedAt,
+      rawText: strippedBody || entry.title,
+      contentHash: sha256(`${entry.title}\n${strippedBody}`),
+    };
+  });
 
   return {
     candidates,
-    fetchedCount: filteredItems.length,
+    fetchedCount,
     nextSnapshot: {
       sourceId: source.id,
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
+    },
+  };
+}
+
+async function collectRssOrAtom(
+  source: SourceConfig,
+  prevSnapshot: SourceSnapshot | undefined,
+  limit: number,
+  nowIso: string
+): Promise<CollectSourceOutput> {
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const output = parseRssOrAtomFeed(fetched.text, source, prevSnapshot, limit, nowIso);
+  return {
+    ...output,
+    nextSnapshot: {
+      ...output.nextSnapshot,
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -201,8 +353,14 @@ async function collectOpenRouterModels(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const text = await fetchText(source.url);
-  const json = JSON.parse(text) as { data?: OpenRouterModel[] };
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const json = JSON.parse(fetched.text) as { data?: OpenRouterModel[] };
   const models = Array.isArray(json.data) ? json.data : [];
 
   const sorted = [...models].sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
@@ -248,6 +406,8 @@ async function collectOpenRouterModels(
       lastSuccessAt: nowIso,
       lastHash: sha256(allIds.slice(0, 50).join("|")),
       seenIds: allIds.slice(0, 1500),
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -258,7 +418,14 @@ async function collectHtmlChangelog(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const html = await fetchText(source.url);
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const html = fetched.text;
   const candidates: RawCandidate[] = [];
   const seenUrls = new Set<string>();
 
@@ -275,9 +442,7 @@ async function collectHtmlChangelog(
     if (!title) continue;
 
     const rawHref = hrefMatch?.[1] ?? "/changelog";
-    const resolvedUrl = rawHref.startsWith("http")
-      ? rawHref
-      : new URL(rawHref, source.url).toString();
+    const resolvedUrl = sanitizeHttpUrl(rawHref, source.url, source.url);
 
     if (seenUrls.has(resolvedUrl + title)) continue;
     seenUrls.add(resolvedUrl + title);
@@ -300,7 +465,7 @@ async function collectHtmlChangelog(
       const relHref = match[1];
       const anchorText = compactWhitespace(stripHtml(match[2]));
       if (!anchorText || anchorText.length < 4) continue;
-      const resolvedUrl = new URL(relHref, source.url).toString();
+      const resolvedUrl = sanitizeHttpUrl(relHref, source.url, source.url);
       if (seenUrls.has(resolvedUrl)) continue;
       seenUrls.add(resolvedUrl);
 
@@ -323,17 +488,12 @@ async function collectHtmlChangelog(
       candidates.push({
         externalId: `${source.id}:${pageHash.slice(0, 16)}`,
         title: `${source.name} page change detected`,
-        url: source.url,
+        url: sanitizeHttpUrl(source.url),
         publishedAt: nowIso,
         rawText: plain.slice(0, 1500),
         contentHash: pageHash,
       });
     }
-  }
-
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
   }
 
   return {
@@ -344,7 +504,9 @@ async function collectHtmlChangelog(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -366,8 +528,14 @@ async function collectHnAlgolia(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const text = await fetchText(source.url);
-  const json = JSON.parse(text) as { hits?: HnHit[] };
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const json = JSON.parse(fetched.text) as { hits?: HnHit[] };
   const hits = Array.isArray(json.hits) ? json.hits : [];
 
   const hnTopicRegex =
@@ -384,7 +552,7 @@ async function collectHnAlgolia(
     const id = String(hit.objectID ?? sha256(hit.title ?? nowIso).slice(0, 12));
     const title = compactWhitespace(hit.title ?? "Untitled HN Story");
     const hnUrl = `https://news.ycombinator.com/item?id=${id}`;
-    const targetUrl = hit.url && hit.url.startsWith("http") ? hit.url : hnUrl;
+    const targetUrl = sanitizeHttpUrl(hit.url, hnUrl);
     const body = stripHtml(hit.story_text ?? "").slice(0, 1500);
     const rawText = [
       `Engagement: ${hit.points ?? 0} points, ${hit.num_comments ?? 0} comments on Hacker News`,
@@ -405,11 +573,6 @@ async function collectHnAlgolia(
     };
   });
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: aiHits.length,
@@ -418,7 +581,9 @@ async function collectHnAlgolia(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }
@@ -442,8 +607,14 @@ async function collectHfDailyPapers(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const text = await fetchText(source.url);
-  const entries = JSON.parse(text) as HfDailyPaperEntry[];
+  const fetched = await fetchText(source.url, {
+    etag: prevSnapshot?.etag,
+    lastModified: prevSnapshot?.lastModified,
+  });
+  if (fetched.notModified) {
+    return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
+  }
+  const entries = JSON.parse(fetched.text) as HfDailyPaperEntry[];
   const list = Array.isArray(entries) ? entries : [];
 
   const sorted = [...list].sort(
@@ -476,11 +647,6 @@ async function collectHfDailyPapers(
     });
   }
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: list.length,
@@ -489,7 +655,9 @@ async function collectHfDailyPapers(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
+      ...(fetched.etag ? { etag: fetched.etag } : {}),
+      ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
 }

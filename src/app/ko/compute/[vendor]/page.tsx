@@ -5,8 +5,11 @@ import { buildVendorMetadata, findVendorHubBySlug } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
+import type { RawSearchParams } from "@/lib/feedQuery";
+
 interface VendorPageProps {
   params: Promise<{ vendor: string }>;
+  searchParams: Promise<RawSearchParams>;
 }
 
 export async function generateMetadata({ params }: VendorPageProps): Promise<Metadata> {
@@ -14,7 +17,10 @@ export async function generateMetadata({ params }: VendorPageProps): Promise<Met
   return buildVendorMetadata(findVendorHubBySlug("hardware", slug), "ko");
 }
 
-export default async function ComputeVendorPageKo({ params }: VendorPageProps) {
+export default async function ComputeVendorPageKo({
+  params,
+  searchParams,
+}: VendorPageProps) {
   const { vendor: slug } = await params;
   const hub = findVendorHubBySlug("hardware", slug);
   if (!hub) {
@@ -26,6 +32,7 @@ export default async function ComputeVendorPageKo({ params }: VendorPageProps) {
       locale="ko"
       clientKey={`ko-compute-${hub.slug}`}
       hub={hub}
+      searchParams={searchParams}
     />
   );
 }

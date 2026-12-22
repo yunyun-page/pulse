@@ -16,18 +16,38 @@ const NAMED_ENTITIES: Record<string, string> = {
   ldquo: "“",
 };
 
+function decodeNumericEntity(code: number): string {
+  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) {
+    return "";
+  }
+  // Strip XML 1.0 illegal C0 control characters (keep \t, \n, \r),
+  // UTF-16 surrogate code points, and non-characters U+FFFE / U+FFFF.
+  if (
+    code <= 0x08 ||
+    code === 0x0b ||
+    code === 0x0c ||
+    (code >= 0x0e && code <= 0x1f) ||
+    (code >= 0xd800 && code <= 0xdfff) ||
+    code === 0xfffe ||
+    code === 0xffff
+  ) {
+    return "";
+  }
+  return String.fromCodePoint(code);
+}
+
 /**
  * Decode common named and numeric HTML entities.
  */
 export function decodeHtmlEntities(input: string): string {
-  return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (full, entity: string) => {
+  return input.replace(/&(#(?:x|X)[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (full, entity: string) => {
     if (entity.startsWith("#x") || entity.startsWith("#X")) {
       const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return decodeNumericEntity(code);
     }
     if (entity.startsWith("#")) {
       const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+      return decodeNumericEntity(code);
     }
     return NAMED_ENTITIES[entity] ?? full;
   });
