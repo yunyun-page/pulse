@@ -1,6 +1,58 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { parseUpdatesResponse } from "./useFeedPolling";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  parseUpdatesResponse,
+  useFeedPolling,
+  type UseFeedPollingArgs,
+  type UseFeedPollingResult,
+} from "./useFeedPolling";
+
+function mountFeedPolling(args: UseFeedPollingArgs): UseFeedPollingResult {
+  let captured: UseFeedPollingResult | null = null;
+  function Harness() {
+    captured = useFeedPolling(args);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Harness));
+  if (!captured) throw new Error("useFeedPolling failed to initialize");
+  return captured;
+}
+
+async function withMockBrowser(
+  fetchImpl: typeof fetch,
+  run: () => Promise<void>
+): Promise<void> {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    setInterval: globalThis.setInterval.bind(globalThis),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
+  };
+  globalThis.fetch = fetchImpl;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = originalWindow;
+    }
+  }
+}
+
+const BASE_ARGS: UseFeedPollingArgs = {
+  domain: "ai",
+  initialUpdates: [],
+  initialLastSyncedAt: "2026-12-21T17:39:54.899Z",
+  initialSyncLogs: [],
+  initialEvaluator: { mode: "rule", model: "gemini-4-hydrogen" },
+  initialBuildId: "build-1",
+};
 
 describe("parseUpdatesResponse", () => {
   test("rejects non-object payloads", () => {
@@ -67,5 +119,161 @@ describe("parseUpdatesResponse", () => {
     assert.equal(parsed?.lastSyncedAt, undefined);
     assert.equal(parsed?.evaluator, undefined);
     assert.equal(parsed?.buildId, undefined);
+  });
+});
+
+describe("useFeedPolling", () => {
+  test("sends initialEtag in If-None-Match on first poll and skips res.json() on 304", async () => {
+    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-250-build-1"';
+    const seenRequests: Array<{ url: string; headers?: HeadersInit }> = [];
+    let jsonCalls = 0;
+
+    const hook = mountFeedPolling({
+      ...BASE_ARGS,
+      initialEtag,
+    });
+
+    await withMockBrowser(
+      (async (input: RequestInfo | URL, init?: RequestInit) => {
+        seenRequests.push({ url: String(input), headers: init?.headers });
+        return {
+          status: 304,
+          ok: false,
+          headers: new Headers({ ETag: initialEtag }),
+          json: async () => {
+            jsonCalls += 1;
+            throw new Error("res.json() must not be called on 304 Not Modified");
+          },
+        } as unknown as Response;
+      }) as typeof fetch,
+      async () => {
+        await hook.refreshFromServer();
+      }
+    );
+
+    assert.equal(seenRequests.length, 1);
+    assert.equal(seenRequests[0].url, "/api/updates?domain=ai");
+    assert.deepEqual(seenRequests[0].headers, { "If-None-Match": initialEtag });
+    assert.equal(jsonCalls, 0);
+  });
+
+  test("sends vendorScope and initialEtag for vendor hub polls", async () => {
+    const vendorEtag = 'W/"2026-12-21T17:39:54.899Z-12-build-1"';
+    const seenRequests: Array<{ url: string; headers?: HeadersInit }> = [];
+
+    const hook = mountFeedPolling({
+      ...BASE_ARGS,
+      vendorScope: "OpenAI",
+      initialEtag: vendorEtag,
+    });
+
+    await withMockBrowser(
+      (async (input: RequestInfo | URL, init?: RequestInit) => {
+        seenRequests.push({ url: String(input), headers: init?.headers });
+        return {
+          status: 304,
+          ok: false,
+          headers: new Headers({ ETag: vendorEtag }),
+          json: async () => {
+            throw new Error("res.json() must not be called on 304 Not Modified");
+          },
+        } as unknown as Response;
+      }) as typeof fetch,
+      async () => {
+        await hook.refreshFromServer();
+      }
+    );
+
+    assert.equal(seenRequests.length, 1);
+    assert.equal(seenRequests[0].url, "/api/updates?domain=ai&vendor=OpenAI");
+    assert.deepEqual(seenRequests[0].headers, { "If-None-Match": vendorEtag });
+  });
+
+  test("processes 200 OK when ETag changes and uses the new ETag on subsequent polls", async () => {
+    const initialEtag = 'W/"2026-12-21T17:39:54.899Z-250-build-1"';
+    const updatedEtag = 'W/"2026-12-21T18:00:00.000Z-251-build-2"';
+    const seenHeaders: Array<HeadersInit | undefined> = [];
+    let jsonCalls = 0;
+
+    const hook = mountFeedPolling({
+      ...BASE_ARGS,
+      initialEtag,
+    });
+
+    await withMockBrowser(
+      (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seenHeaders.push(init?.headers);
+        if (seenHeaders.length === 1) {
+          return {
+            status: 200,
+            ok: true,
+            headers: new Headers({ ETag: updatedEtag }),
+            json: async () => {
+              jsonCalls += 1;
+              return {
+                updates: [
+                  {
+                    id: "new-1",
+                    vendor: "OpenAI",
+                    track: "official",
+                    audiences: ["developer"],
+                    summary: ["Fresh update"],
+                  },
+                ],
+                syncLogs: [],
+                lastSyncedAt: "2026-12-21T18:00:00.000Z",
+                evaluator: { mode: "gemini", model: "gemini-4-hydrogen" },
+                buildId: "build-2",
+              };
+            },
+          } as unknown as Response;
+        }
+        return {
+          status: 304,
+          ok: false,
+          headers: new Headers({ ETag: updatedEtag }),
+          json: async () => {
+            throw new Error("res.json() must not be called on 304 Not Modified");
+          },
+        } as unknown as Response;
+      }) as typeof fetch,
+      async () => {
+        await hook.refreshFromServer();
+        await hook.refreshFromServer();
+      }
+    );
+
+    assert.equal(jsonCalls, 1);
+    assert.deepEqual(seenHeaders, [
+      { "If-None-Match": initialEtag },
+      { "If-None-Match": updatedEtag },
+    ]);
+  });
+
+  test("omits If-None-Match on first poll when initialEtag is not provided", async () => {
+    const seenHeaders: Array<HeadersInit | undefined> = [];
+    const hook = mountFeedPolling(BASE_ARGS);
+
+    await withMockBrowser(
+      (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        seenHeaders.push(init?.headers);
+        return {
+          status: 200,
+          ok: true,
+          headers: new Headers({ ETag: 'W/"server-etag"' }),
+          json: async () => ({
+            updates: [],
+            syncLogs: [],
+            lastSyncedAt: BASE_ARGS.initialLastSyncedAt,
+            buildId: BASE_ARGS.initialBuildId,
+          }),
+        } as unknown as Response;
+      }) as typeof fetch,
+      async () => {
+        await hook.refreshFromServer();
+      }
+    );
+
+    assert.deepEqual(seenHeaders, [undefined]);
   });
 });

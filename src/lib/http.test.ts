@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ifNoneMatchMatches, resolveRootLocale } from "./http";
+import { buildUpdatesEtag, ifNoneMatchMatches, resolveRootLocale } from "./http";
+
+test("buildUpdatesEtag formats weak ETags for string and null lastSyncedAt values", () => {
+  const syncedEtag = buildUpdatesEtag("2026-12-21T17:39:54.899Z", 250, "mxx7cgbc-eldl");
+  assert.equal(syncedEtag, 'W/"2026-12-21T17:39:54.899Z-250-mxx7cgbc-eldl"');
+
+  const emptyEtag = buildUpdatesEtag(null, 0, "dev");
+  assert.equal(emptyEtag, 'W/"none-0-dev"');
+
+  assert.equal(ifNoneMatchMatches(syncedEtag, syncedEtag), true);
+  assert.equal(ifNoneMatchMatches(syncedEtag.replace(/^W\//, ""), syncedEtag), true);
+  assert.equal(ifNoneMatchMatches(emptyEtag, emptyEtag), true);
+  assert.equal(ifNoneMatchMatches(emptyEtag, syncedEtag), false);
+});
 
 test("If-None-Match supports weak validators, lists, and wildcard", () => {
   assert.equal(ifNoneMatchMatches('W/"abc", "def"', 'W/"abc"'), true);

@@ -50,6 +50,7 @@ interface UpdateFeedClientProps {
   sources: SourceConfig[];
   evaluator: EvaluatorInfo;
   initialBuildId: string;
+  initialEtag?: string | null;
 }
 
 const SUBSCRIPTIONS_KEY_AI = "intelligence-update:pinned-vendors";
@@ -68,6 +69,7 @@ export function UpdateFeedClient({
   sources,
   evaluator: initialEvaluator,
   initialBuildId,
+  initialEtag,
 }: UpdateFeedClientProps) {
   const vendorHubs = useMemo(() => buildVendorHubs(sources, domain), [sources, domain]);
   const subscriptionsKey =
@@ -89,6 +91,7 @@ export function UpdateFeedClient({
     initialSyncLogs,
     initialEvaluator,
     initialBuildId,
+    initialEtag,
   });
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
 

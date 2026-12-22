@@ -129,6 +129,7 @@ export interface UseFeedPollingArgs {
   initialSyncLogs: SyncSourceReport[];
   initialEvaluator: EvaluatorInfo;
   initialBuildId: string;
+  initialEtag?: string | null;
 }
 
 export interface UseFeedPollingResult {
@@ -160,6 +161,7 @@ export function useFeedPolling({
   initialSyncLogs,
   initialEvaluator,
   initialBuildId,
+  initialEtag,
 }: UseFeedPollingArgs): UseFeedPollingResult {
   const [updates, setUpdates] = useState<UpdateItem[]>(initialUpdates);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(
@@ -174,7 +176,7 @@ export function useFeedPolling({
   const isPollingRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
-  const etagRef = useRef<string | null>(null);
+  const etagRef = useRef<string | null>(initialEtag ?? null);
   const lastSyncedAtRef = useRef<string | null>(initialLastSyncedAt);
   const lastFetchedAtRef = useRef<number>(Date.now());
 

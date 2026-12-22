@@ -1,5 +1,6 @@
 import { UpdateFeedClient } from "./UpdateFeedClient";
 import { APP_BUILD_ID } from "@/lib/build-info";
+import { buildUpdatesEtag } from "@/lib/http";
 import {
   buildCollectionJsonLd,
   buildWebsiteJsonLd,
@@ -43,6 +44,11 @@ export async function FeedPageShell({
   const clientUpdates = hub
     ? store.updates.filter((item) => item.vendor === hub.vendor)
     : store.updates;
+  const initialEtag = buildUpdatesEtag(
+    store.lastSyncedAt,
+    clientUpdates.length,
+    APP_BUILD_ID
+  );
   const resolvedPath = hub?.path ?? path ?? "";
   const collection = buildCollectionJsonLd({
     name: hub ? `${hub.vendor} Updates · Pulse` : (title ?? ""),
@@ -80,6 +86,7 @@ export async function FeedPageShell({
         sources={getSourcesByDomain(domain)}
         evaluator={evaluator}
         initialBuildId={APP_BUILD_ID}
+        initialEtag={initialEtag}
       />
     </>
   );

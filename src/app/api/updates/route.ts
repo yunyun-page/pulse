@@ -4,7 +4,7 @@ import { filterUpdates, isCredibilityFilter, isImportanceFilter } from "@/lib/fi
 import { getSourcesByDomain } from "@/lib/sources";
 import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
-import { ifNoneMatchMatches } from "@/lib/http";
+import { buildUpdatesEtag, ifNoneMatchMatches } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,27 +25,39 @@ export async function GET(request: NextRequest) {
   const sourceId = searchParams.get("sourceId");
   const q = searchParams.get("q")?.trim() ?? "";
 
+  const trackFilter = track === "official" || track === "rumor" ? track : "all";
+  const audienceFilter =
+    audience === "developer" || audience === "general" ? audience : "all";
   const rawImportance = importance ?? "";
   const rawCredibility = credibility ?? "";
   const importanceFilter = isImportanceFilter(rawImportance) ? rawImportance : "all";
   const credibilityFilter = isCredibilityFilter(rawCredibility) ? rawCredibility : "all";
+  const vendorFilter = vendor ?? "all";
+  const sourceIdFilter = sourceId ?? "";
+
+  const hasActiveFilters =
+    trackFilter !== "all" ||
+    audienceFilter !== "all" ||
+    importanceFilter !== "all" ||
+    credibilityFilter !== "all" ||
+    (vendorFilter !== "" && vendorFilter !== "all") ||
+    sourceIdFilter !== "" ||
+    q !== "";
 
   const store = await readStore(domain);
-  const evaluator = resolveEvaluatorInfo(store);
-  const domainSources = getSourcesByDomain(domain);
+  const filtered = hasActiveFilters
+    ? filterUpdates(store.updates, {
+        track: trackFilter,
+        audience: audienceFilter,
+        importance: importanceFilter,
+        credibility: credibilityFilter,
+        vendor: vendorFilter,
+        sourceId: sourceIdFilter,
+        query: q,
+      })
+    : store.updates;
 
-  const filtered = filterUpdates(store.updates, {
-    track: track === "official" || track === "rumor" ? track : "all",
-    audience: audience === "developer" || audience === "general" ? audience : "all",
-    importance: importanceFilter,
-    credibility: credibilityFilter,
-    vendor: vendor ?? "all",
-    sourceId: sourceId ?? "",
-    query: q,
-  });
-
-  const vendors = Array.from(new Set(domainSources.map((s) => s.vendor)));
-  const etag = `W/"${store.lastSyncedAt ?? "none"}-${filtered.length}-${APP_BUILD_ID}"`;
+  const etag = buildUpdatesEtag(store.lastSyncedAt, filtered.length, APP_BUILD_ID);
 
   if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
     return new NextResponse(null, {
@@ -53,6 +65,10 @@ export async function GET(request: NextRequest) {
       headers: { ETag: etag, "Cache-Control": CACHE_CONTROL },
     });
   }
+
+  const evaluator = resolveEvaluatorInfo(store);
+  const domainSources = getSourcesByDomain(domain);
+  const vendors = Array.from(new Set(domainSources.map((s) => s.vendor)));
 
   return NextResponse.json(
     {
