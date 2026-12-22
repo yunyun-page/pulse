@@ -135,6 +135,8 @@ export interface SourceSnapshot {
   lastHash?: string;
   seenIds: string[];
   lastError?: string;
+  etag?: string;
+  lastModified?: string;
 }
 
 export interface SyncSourceReport {

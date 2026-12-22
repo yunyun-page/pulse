@@ -268,6 +268,8 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
         lastHash: prev?.lastHash,
         seenIds: prev?.seenIds ?? [],
         lastError: errorMessage,
+        ...(prev?.etag ? { etag: prev.etag } : {}),
+        ...(prev?.lastModified ? { lastModified: prev.lastModified } : {}),
       };
       const report: SyncSourceReport = {
         sourceId: source.id,
