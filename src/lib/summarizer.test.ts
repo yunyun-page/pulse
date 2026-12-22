@@ -17,8 +17,12 @@ import {
   resolveOpenRouterFreeModel,
 } from "./summarizer";
 import {
+  createKvGeminiQuotaStore,
   createMemoryGeminiQuotaStore,
   getNextPacificMidnightMs,
+  getPacificDateKey,
+  type GeminiQuotaStore,
+  type KvNamespaceLike,
 } from "./geminiQuota";
 import type { RawCandidate, SourceConfig } from "./types";
 
@@ -879,5 +883,342 @@ test("callLlmJsonBatch with an explicit Lite modelChain only calls the Lite mode
     assert.deepEqual(calls, ["gemini-3.5-flash-lite"]);
     assert.equal(result.items.length, 1);
     assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+  });
+});
+
+function createFakeKv(options: {
+  initial?: Record<string, unknown>;
+  getDelayMs?: number;
+  putDelayMs?: number;
+  onPutStart?: (key: string, value: unknown) => void;
+  onPutEnd?: (key: string, value: unknown) => void;
+} = {}) {
+  const store = new Map<string, string>(
+    Object.entries(options.initial ?? {}).map(([k, v]) => [k, JSON.stringify(v)])
+  );
+  const getKeys: string[] = [];
+  const putEvents: Array<{ key: string; value: unknown; startedAt: number; finishedAt: number }> = [];
+  let inFlightGets = 0;
+  let maxConcurrentGets = 0;
+  let inFlightPuts = 0;
+  let maxConcurrentPutsByKey = new Map<string, number>();
+  const inFlightPutsByKey = new Map<string, number>();
+
+  const delay = (ms: number) =>
+    ms > 0 ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+  const kv: KvNamespaceLike = {
+    async get(key) {
+      getKeys.push(key);
+      inFlightGets++;
+      if (inFlightGets > maxConcurrentGets) maxConcurrentGets = inFlightGets;
+      try {
+        await delay(options.getDelayMs ?? 0);
+        const raw = store.get(key);
+        return raw ? JSON.parse(raw) : null;
+      } finally {
+        inFlightGets--;
+      }
+    },
+    async put(key, value) {
+      const parsed = JSON.parse(value);
+      const startedAt = performance.now();
+      inFlightPuts++;
+      const keyInFlight = (inFlightPutsByKey.get(key) ?? 0) + 1;
+      inFlightPutsByKey.set(key, keyInFlight);
+      maxConcurrentPutsByKey.set(
+        key,
+        Math.max(maxConcurrentPutsByKey.get(key) ?? 0, keyInFlight)
+      );
+      options.onPutStart?.(key, parsed);
+      try {
+        await delay(options.putDelayMs ?? 0);
+        store.set(key, value);
+      } finally {
+        inFlightPuts--;
+        inFlightPutsByKey.set(key, (inFlightPutsByKey.get(key) ?? 1) - 1);
+        const finishedAt = performance.now();
+        putEvents.push({ key, value: parsed, startedAt, finishedAt });
+        options.onPutEnd?.(key, parsed);
+      }
+    },
+  };
+
+  return {
+    kv,
+    store,
+    getKeys,
+    putEvents,
+    get inFlightPuts() {
+      return inFlightPuts;
+    },
+    get maxConcurrentGets() {
+      return maxConcurrentGets;
+    },
+    maxConcurrentPutsFor(key: string) {
+      return maxConcurrentPutsByKey.get(key) ?? 0;
+    },
+    readJson<T>(key: string): T | null {
+      const raw = store.get(key);
+      return raw ? (JSON.parse(raw) as T) : null;
+    },
+  };
+}
+
+test("Gemini prefetches uncached fallback models in 1 parallel round and caches null KV lookups", async () => {
+  const fixedNow = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const dateKey = getPacificDateKey(fixedNow);
+  const fakeKv = createFakeKv({
+    getDelayMs: 15,
+    initial: {
+      [`gemini:quota:${dateKey}:gemini-4-hydrogen`]: {
+        count: 18,
+        exhaustedUntilMs: fixedNow + 3_600_000,
+      },
+      [`gemini:quota:${dateKey}:gemini-3.8-flash`]: {
+        count: 18,
+        exhaustedUntilMs: fixedNow + 3_600_000,
+      },
+      [`gemini:quota:${dateKey}:gemini-3.6-flash`]: {
+        count: 18,
+        exhaustedUntilMs: fixedNow + 3_600_000,
+      },
+      // gemini-3.5-flash-lite is absent in KV (null lookup).
+    },
+  });
+  const quotaStore = createKvGeminiQuotaStore(undefined, fakeKv.kv);
+  const calls: string[] = [];
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const entries = Array.from({ length: 11 }, (_, i) => geminiEntry(`rumor-prefetch-${i + 1}`));
+    const result = await evaluateRumorBatch(entries, true, [], "ai", {
+      geminiClient: makeFakeGeminiClient(calls),
+      geminiQuotaStore: quotaStore,
+      now: () => fixedNow,
+      sleep: async () => {},
+    });
+
+    assert.deepEqual(calls, ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
+    assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+    assert.equal(result.llmEvaluatedCount, 11);
+
+    // All 4 models (2 KV GETs each = 8 GETs) must be fetched concurrently in 1 round.
+    assert.equal(fakeKv.getKeys.length, DEFAULT_GEMINI_FALLBACK_MODELS.length * 2);
+    assert.equal(fakeKv.maxConcurrentGets, DEFAULT_GEMINI_FALLBACK_MODELS.length * 2);
+
+    // Zero redundant readDaily calls across both chunks; both attempts persisted.
+    assert.equal(fakeKv.putEvents.length, 2);
+    const liteState = fakeKv.readJson<{ count: number; exhaustedUntilMs: number }>(
+      `gemini:quota:${dateKey}:gemini-3.5-flash-lite`
+    );
+    assert.deepEqual(liteState, { count: 2, exhaustedUntilMs: 0 });
+  });
+});
+
+test("Gemini does not cache null when quotaStore.get throws a transient error", async () => {
+  const fixedNow = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const getCounts = new Map<string, number>();
+  let flashAttempts = 0;
+
+  const flakyStore: GeminiQuotaStore = {
+    async get(model, nowMs) {
+      const n = (getCounts.get(model) ?? 0) + 1;
+      getCounts.set(model, n);
+      if (model === "gemini-4-hydrogen") {
+        return { count: 18, exhaustedUntilMs: nowMs + 3_600_000, disabledUntilMs: 0 };
+      }
+      if (model === "gemini-3.6-flash") {
+        if (n === 1) throw new Error("transient KV timeout");
+        return { count: 100, exhaustedUntilMs: 0, disabledUntilMs: 0 };
+      }
+      return null;
+    },
+    async recordAttempt() {},
+    async markExhausted() {},
+    async markDisabled() {},
+  };
+
+  const calls: string[] = [];
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        calls.push(params.model);
+        if (params.model === "gemini-3.8-flash" && ++flashAttempts === 2) {
+          throw Object.assign(
+            new Error(
+              "Quota exceeded for metric: generate_content_free_tier_requests, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+            ),
+            { status: 429 }
+          );
+        }
+        const input = JSON.parse(params.input) as { candidates: Array<{ id: string }> };
+        const items = input.candidates.map((c) => sampleEvalItem(c.id));
+        return { output_text: JSON.stringify({ items }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const entries = Array.from({ length: 11 }, (_, i) => geminiEntry(`rumor-err-${i + 1}`));
+    const result = await evaluateRumorBatch(entries, true, [], "ai", {
+      geminiClient: client,
+      geminiQuotaStore: flakyStore,
+      now: () => fixedNow,
+      sleep: async () => {},
+    });
+
+    // Chunk 1: 3.8-flash succeeds; 3.6-flash threw during prefetch so it was NOT cached as null.
+    // Chunk 2: 3.8-flash hits daily quota -> 3.6-flash is re-queried, found over budget, skipped -> 3.5-flash-lite succeeds.
+    assert.deepEqual(calls, ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+    assert.equal(getCounts.get("gemini-3.6-flash"), 2);
+    // Models whose null lookup succeeded were cached and only queried once.
+    assert.equal(getCounts.get("gemini-3.5-flash-lite"), 1);
+    assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+  });
+});
+
+test("createKvGeminiQuotaStore reuses cached daily state, serializes overlapping writes, and rolls over at Pacific midnight", async () => {
+  const day1Ms = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const day1Key = `gemini:quota:${getPacificDateKey(day1Ms)}:gemini-4-hydrogen`;
+  const fakeKv = createFakeKv({ putDelayMs: 15 });
+  const quotaStore = createKvGeminiQuotaStore(undefined, fakeKv.kv);
+
+  // Initial get populates dailyCache with { count: 0, exhaustedUntilMs: 0 }.
+  const initial = await quotaStore.get("gemini-4-hydrogen", day1Ms);
+  assert.equal(initial, null);
+  assert.equal(fakeKv.getKeys.length, 2);
+
+  // Fire overlapping writes without awaiting between them.
+  const untilMs = getNextPacificMidnightMs(day1Ms) + 60_000;
+  await Promise.all([
+    quotaStore.recordAttempt("gemini-4-hydrogen", day1Ms),
+    quotaStore.recordAttempt("gemini-4-hydrogen", day1Ms),
+    quotaStore.markExhausted("gemini-4-hydrogen", untilMs, day1Ms),
+  ]);
+
+  // Zero redundant readDaily KV GETs during recordAttempt and markExhausted.
+  assert.equal(fakeKv.getKeys.length, 2);
+  // Writes to the same daily key were strictly serialized and applied in order.
+  assert.equal(fakeKv.maxConcurrentPutsFor(day1Key), 1);
+  assert.deepEqual(
+    fakeKv.putEvents.map((e) => e.value),
+    [
+      { count: 1, exhaustedUntilMs: 0 },
+      { count: 2, exhaustedUntilMs: 0 },
+      { count: 2, exhaustedUntilMs: untilMs },
+    ]
+  );
+  assert.deepEqual(fakeKv.readJson(day1Key), { count: 2, exhaustedUntilMs: untilMs });
+
+  // Pacific-midnight rollover uses a new date key and starts a fresh counter.
+  const day2Ms = getNextPacificMidnightMs(day1Ms) + 1_000;
+  const day2Key = `gemini:quota:${getPacificDateKey(day2Ms)}:gemini-4-hydrogen`;
+  assert.notEqual(day2Key, day1Key);
+  await quotaStore.recordAttempt("gemini-4-hydrogen", day2Ms);
+  assert.deepEqual(fakeKv.readJson(day2Key), { count: 1, exhaustedUntilMs: 0 });
+});
+
+test("Gemini overlaps recordAttempt KV write with LLM call and flushes pending writes before returning", async () => {
+  const fixedNow = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const fakeKv = createFakeKv({ putDelayMs: 40 });
+  const quotaStore = createKvGeminiQuotaStore(undefined, fakeKv.kv);
+  let putFinishedBeforeLlmStarted = false;
+  let putWasInFlightDuringLlm = false;
+
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        putFinishedBeforeLlmStarted = fakeKv.putEvents.length > 0;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        putWasInFlightDuringLlm = fakeKv.inFlightPuts > 0;
+        const input = JSON.parse(params.input) as { candidates: Array<{ id: string }> };
+        const items = input.candidates.map((c) => sampleEvalItem(c.id));
+        return { output_text: JSON.stringify({ items }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const result = await evaluateRumorBatch([geminiEntry("rumor-overlap-1")], true, [], "ai", {
+      geminiClient: client,
+      geminiQuotaStore: quotaStore,
+      now: () => fixedNow,
+      sleep: async () => {},
+    });
+
+    assert.equal(result.modelUsed, "gemini-4-hydrogen");
+    assert.equal(
+      putFinishedBeforeLlmStarted,
+      false,
+      "LLM call must start before recordAttempt KV PUT finishes"
+    );
+    assert.equal(
+      putWasInFlightDuringLlm,
+      true,
+      "recordAttempt KV PUT must run concurrently with the LLM call"
+    );
+    // Even though LLM finished in 5ms while KV PUT took 40ms,
+    // pending writes must be flushed before evaluateRumorBatch returns.
+    assert.equal(fakeKv.inFlightPuts, 0);
+    const persisted = await quotaStore.get("gemini-4-hydrogen", fixedNow);
+    assert.deepEqual(persisted, { count: 1, exhaustedUntilMs: 0, disabledUntilMs: 0 });
+  });
+});
+
+test("Gemini parallel prefetch and overlapped KV writes reduce latency under simulated KV delay", async () => {
+  const fixedNow = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const dateKey = getPacificDateKey(fixedNow);
+  const KV_DELAY_MS = 25;
+  const LLM_DELAY_MS = 50;
+
+  const fakeKv = createFakeKv({
+    getDelayMs: KV_DELAY_MS,
+    putDelayMs: KV_DELAY_MS,
+    initial: {
+      [`gemini:quota:${dateKey}:gemini-4-hydrogen`]: {
+        count: 18,
+        exhaustedUntilMs: fixedNow + 3_600_000,
+      },
+      [`gemini:quota:${dateKey}:gemini-3.8-flash`]: {
+        count: 18,
+        exhaustedUntilMs: fixedNow + 3_600_000,
+      },
+      [`gemini:quota:${dateKey}:gemini-3.6-flash`]: {
+        count: 18,
+        exhaustedUntilMs: fixedNow + 3_600_000,
+      },
+    },
+  });
+  const quotaStore = createKvGeminiQuotaStore(undefined, fakeKv.kv);
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        await new Promise((resolve) => setTimeout(resolve, LLM_DELAY_MS));
+        const input = JSON.parse(params.input) as { candidates: Array<{ id: string }> };
+        const items = input.candidates.map((c) => sampleEvalItem(c.id));
+        return { output_text: JSON.stringify({ items }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const start = performance.now();
+    const result = await evaluateRumorBatch([geminiEntry("rumor-bench-1")], true, [], "ai", {
+      geminiClient: client,
+      geminiQuotaStore: quotaStore,
+      now: () => fixedNow,
+      sleep: async () => {},
+    });
+    const elapsedMs = performance.now() - start;
+
+    // Sequential baseline would be 4*25 (gets) + 25 (readDaily) + 25 (put) + 50 (llm) = 200ms.
+    // Parallel prefetch + overlapped write should complete in ~75ms (25 + max(25, 50)).
+    assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+    assert.equal(fakeKv.getKeys.length, 8);
+    assert.equal(fakeKv.putEvents.length, 1);
+    assert.ok(
+      elapsedMs < 150,
+      `Expected parallel prefetch + overlapped write to finish < 150ms, took ${Math.round(elapsedMs)}ms`
+    );
   });
 });
