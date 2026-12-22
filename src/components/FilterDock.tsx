@@ -157,7 +157,7 @@ interface FilterDockProps {
 const FILTER_BUTTON =
   "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-8";
 const INACTIVE_FILTER =
-  "bg-surface text-ink-muted ring-1 ring-line hover:text-ink hover:ring-line-strong";
+  "bg-surface text-ink-muted ring-1 ring-line-control hover:text-ink hover:ring-ink-subtle";
 const SEGMENT_BTN =
   "inline-flex min-h-10 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors duration-150 sm:min-h-7";
 
@@ -199,7 +199,7 @@ export function FilterDock({
         <div className="flex flex-wrap items-center gap-2">
           {activeTrack === "official" ? (
             <>
-              <div className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5">
+              <div className="inline-flex items-center gap-0.5 rounded-md border border-line-control bg-surface p-0.5">
                 {(
                   [
                     { id: "all", label: dict.filter.audienceAll, icon: Filter },
@@ -318,7 +318,7 @@ export function FilterDock({
                   }
                 }}
                 aria-label={dict.filter.signalTypeFilter}
-                className="h-10 rounded-md border border-line-strong/70 bg-surface px-2.5 text-xs font-medium text-ink transition-colors focus:border-signal sm:ml-auto sm:h-8"
+                className="h-10 rounded-md border border-line-control bg-surface px-2.5 text-xs font-medium text-ink transition-colors focus:border-signal sm:ml-auto sm:h-8"
               >
                 <option value="all" className="bg-surface text-ink">
                   {dict.filter.allSignalTypes}
