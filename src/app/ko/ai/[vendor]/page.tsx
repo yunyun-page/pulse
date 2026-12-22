@@ -5,8 +5,11 @@ import { buildVendorMetadata, findVendorHubBySlug } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
+import type { RawSearchParams } from "@/lib/feedQuery";
+
 interface VendorPageProps {
   params: Promise<{ vendor: string }>;
+  searchParams: Promise<RawSearchParams>;
 }
 
 export async function generateMetadata({ params }: VendorPageProps): Promise<Metadata> {
@@ -14,13 +17,22 @@ export async function generateMetadata({ params }: VendorPageProps): Promise<Met
   return buildVendorMetadata(findVendorHubBySlug("ai", slug), "ko");
 }
 
-export default async function AiVendorPageKo({ params }: VendorPageProps) {
+export default async function AiVendorPageKo({
+  params,
+  searchParams,
+}: VendorPageProps) {
   const { vendor: slug } = await params;
   const hub = findVendorHubBySlug("ai", slug);
   if (!hub) {
     notFound();
   }
   return (
-    <FeedPageShell domain="ai" locale="ko" clientKey={`ko-ai-${hub.slug}`} hub={hub} />
+    <FeedPageShell
+      domain="ai"
+      locale="ko"
+      clientKey={`ko-ai-${hub.slug}`}
+      hub={hub}
+      searchParams={searchParams}
+    />
   );
 }
