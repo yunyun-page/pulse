@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { Locale } from "./i18n/config";
 import { getSourcesByDomain } from "./sources";
 import { isPrereleaseItem } from "./prerelease";
+import { sanitizeHttpUrl } from "./url";
 import {
   buildVendorHubs,
   findVendorHub,
@@ -66,7 +67,7 @@ export function buildCollectionJsonLd(params: {
   const listItems = params.items.slice(0, JSON_LD_ITEM_LIMIT).map((item, idx) => ({
     "@type": "ListItem",
     position: idx + 1,
-    url: item.url,
+    url: sanitizeHttpUrl(item.url, SITE_URL),
     name: item.headline || item.title,
   }));
 
@@ -199,8 +200,9 @@ export function buildRssXml(params: {
   const itemsXml = recent
     .map((item) => {
       const title = escapeXml(`[${item.vendor}] ${item.headline || item.title}`);
-      const link = escapeXml(item.url);
-      const guid = escapeXml(item.id || item.url);
+      const safeUrl = sanitizeHttpUrl(item.url, SITE_URL);
+      const link = escapeXml(safeUrl);
+      const guid = escapeXml(item.id || safeUrl);
       const pubDate = toRfc2822(item.publishedAt);
       const summaryText =
         item.summary && item.summary.length > 0
