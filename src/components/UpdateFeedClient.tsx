@@ -14,6 +14,7 @@ import {
   buildFeedQueryKey,
   DEFAULT_PAGE_SIZE,
   getDefaultPinnedVendors,
+  reconcilePolledUpdates,
   type FeedCounts,
 } from "@/lib/feedQuery";
 import type { FeedFilterState } from "@/lib/feedFilterParams";
@@ -228,7 +229,7 @@ export function UpdateFeedClient({
           hasMore: nextHasMore,
         });
         if (activeQueryKeyRef.current === polledQueryKey) {
-          setItems(data.updates);
+          setItems((prev) => reconcilePolledUpdates(prev, data.updates ?? [], nextTotal));
           setTotal(nextTotal);
           setHasMore(nextHasMore);
         }

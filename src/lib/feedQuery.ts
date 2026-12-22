@@ -304,6 +304,24 @@ export function buildFeedQueryKey(args: ClientQueryArgs): string {
   return buildUpdatesApiParams(args).toString();
 }
 
+/**
+ * Reconcile a poll response with the already loaded feed.
+ *
+ * Poll requests are capped at MAX_PAGE_SIZE, so a poll for a feed with more
+ * loaded items must not truncate the visible list. Keep the loaded list when
+ * the poll window is smaller, unless the server total shows the feed really
+ * shrank to (or below) the poll window.
+ */
+export function reconcilePolledUpdates<T>(
+  loaded: readonly T[],
+  polled: readonly T[],
+  total: number
+): T[] {
+  if (polled.length >= loaded.length) return [...polled];
+  if (total <= polled.length) return [...polled];
+  return [...loaded];
+}
+
 export async function computeQueryEtag(params: {
   domain: Domain;
   lastSyncedAt: string | null;

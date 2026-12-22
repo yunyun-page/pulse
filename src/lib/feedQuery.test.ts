@@ -12,6 +12,7 @@ import {
   parseVendorsParam,
   prepareInitialFeedData,
   queryFeedUpdates,
+  reconcilePolledUpdates,
 } from "./feedQuery";
 import { filterUpdates } from "./filter";
 import { isPrereleaseItem } from "./prerelease";
@@ -347,5 +348,30 @@ describe("computeFeedSummary & queryFeedUpdates", () => {
       pinnedVendors: ["Anthropic", "OpenAI"],
     });
     assert.equal(k1, k2);
+  });
+});
+
+describe("reconcilePolledUpdates", () => {
+  const loaded = Array.from({ length: 140 }, (_, i) =>
+    makeItem({ id: `loaded-${i}` })
+  );
+  const polled = Array.from({ length: 100 }, (_, i) =>
+    makeItem({ id: `polled-${i}` })
+  );
+
+  test("adopts the polled page when it covers everything loaded", () => {
+    const small = loaded.slice(0, 30);
+    assert.deepEqual(reconcilePolledUpdates(small, polled, 200), polled);
+  });
+
+  test("keeps the loaded list when the poll window is capped below the loaded count", () => {
+    // Regression: a poll limited to MAX_PAGE_SIZE must not truncate 140 loaded items to 100.
+    const reconciled = reconcilePolledUpdates(loaded, polled, 200);
+    assert.equal(reconciled.length, 140);
+    assert.deepEqual(reconciled, loaded);
+  });
+
+  test("adopts the polled page when the server total shrank to the poll window", () => {
+    assert.deepEqual(reconcilePolledUpdates(loaded, polled, 100), polled);
   });
 });
