@@ -134,6 +134,17 @@ export const en = {
     resetFilters: "Reset Filters",
     noResultsFor: (query: string) => `No results for “${query}”`,
   },
+  status: {
+    resultsCount: (count: number) =>
+      count === 1
+        ? "1 update matches your filters."
+        : `${count} updates match your filters.`,
+    searchResultsCount: (count: number, query: string) =>
+      count === 1
+        ? `1 update found for “${query}”.`
+        : `${count} updates found for “${query}”.`,
+    refreshRecovered: "Feed connection restored. Updates are up to date.",
+  },
   loadMore: "Load more updates",
   breadcrumb: {
     viewAll: (label: string) => `View All ${label}`,

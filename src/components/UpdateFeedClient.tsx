@@ -14,7 +14,11 @@ import { VendorBreadcrumb } from "./VendorBreadcrumb";
 import { RumorExplainer } from "./RumorExplainer";
 import { FeedEmptyState } from "./FeedEmptyState";
 import { FeedFooter } from "./FeedFooter";
-import { Button, cn } from "./ui";
+import { Button, LiveStatusRegion, cn } from "./ui";
+import {
+  formatFeedResultsAnnouncement,
+  resolvePollStatusAnnouncement,
+} from "@/lib/liveStatus";
 
 const SourcesModal = dynamic(
   () => import("./SourcesModal").then((m) => m.SourcesModal),
@@ -57,6 +61,7 @@ const SUBSCRIPTIONS_KEY_HARDWARE = "intelligence-update:pinned-vendors:hardware"
 const DEFAULT_PINNED_AI = ["OpenAI", "Anthropic", "Google", "Cursor"];
 const DEFAULT_PINNED_HARDWARE = ["NVIDIA", "AMD", "Apple", "Intel"];
 const PAGE_SIZE = 20;
+const SEARCH_ANNOUNCE_DEBOUNCE_MS = 350;
 
 export function UpdateFeedClient({
   domain = "ai",
@@ -118,15 +123,21 @@ export function UpdateFeedClient({
   } = filters;
 
   const [pinnedVendors, setPinnedVendors] = useState<string[]>(defaultPinned);
+  const [pinnedMutationSeq, setPinnedMutationSeq] = useState(0);
 
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [chromeFocused, setChromeFocused] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>("system");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [politeStatusMessage, setPoliteStatusMessage] = useState("");
+  const [assertiveStatusMessage, setAssertiveStatusMessage] = useState("");
   const { visible: chromeVisible, elevated: chromeElevated } =
     useScrollDirectionReveal({ pinned: sourcesOpen || chromeFocused });
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const politeMessageRef = useRef("");
+  const politeRafRef = useRef<number | null>(null);
+  const hadPollErrorRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -182,6 +193,7 @@ export function UpdateFeedClient({
   const handleCloseSources = useCallback(() => setSourcesOpen(false), []);
 
   const togglePinVendor = (vendor: string) => {
+    setPinnedMutationSeq((seq) => seq + 1);
     setPinnedVendors((prev) => {
       const next = prev.includes(vendor)
         ? prev.filter((v) => v !== vendor)
@@ -343,9 +355,139 @@ export function UpdateFeedClient({
 
   const activeTotal =
     activeTrack === "official" ? visibleOfficialItems.length : rumorItems.length;
+  const activeTrackCount =
+    activeTrack === "official" ? officialItems.length : rumorItems.length;
   const showUpdateBanner = Boolean(
     availableBuildId && availableBuildId !== dismissedBuildId
   );
+
+  const announcePolite = useCallback((nextMessage: string) => {
+    if (politeRafRef.current !== null) {
+      window.cancelAnimationFrame(politeRafRef.current);
+      politeRafRef.current = null;
+    }
+    if (!nextMessage) {
+      politeMessageRef.current = "";
+      setPoliteStatusMessage("");
+      return;
+    }
+    if (politeMessageRef.current === nextMessage) {
+      // Briefly clear and re-apply on the next frame so assistive technologies
+      // re-announce when a different filter action yields the same count.
+      setPoliteStatusMessage("");
+      politeRafRef.current = window.requestAnimationFrame(() => {
+        politeRafRef.current = null;
+        politeMessageRef.current = nextMessage;
+        setPoliteStatusMessage(nextMessage);
+      });
+      return;
+    }
+    politeMessageRef.current = nextMessage;
+    setPoliteStatusMessage(nextMessage);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (politeRafRef.current !== null) {
+        window.cancelAnimationFrame(politeRafRef.current);
+      }
+    };
+  }, []);
+
+  const trimmedDeferredQuery = deferredSearchQuery.trim();
+  const nonSearchFilterKey = useMemo(
+    () =>
+      JSON.stringify([
+        activeTrack,
+        selectedVendor,
+        audienceFilter,
+        majorOnly,
+        subscribedOnly,
+        includePrereleases,
+        credibilityFilter,
+        rumorTypeFilter,
+        subscribedOnly ? pinnedMutationSeq : 0,
+      ]),
+    [
+      activeTrack,
+      selectedVendor,
+      audienceFilter,
+      majorOnly,
+      subscribedOnly,
+      includePrereleases,
+      credibilityFilter,
+      rumorTypeFilter,
+      pinnedMutationSeq,
+    ]
+  );
+
+  const latestResultsAnnouncementRef = useRef("");
+  latestResultsAnnouncementRef.current = formatFeedResultsAnnouncement({
+    filteredCount: filteredUpdates.length,
+    activeTrack,
+    activeTrackTotal: activeTrackCount,
+    searchQuery: trimmedDeferredQuery,
+    dict,
+  });
+
+  const prevFilterStateRef = useRef<{
+    nonSearchFilterKey: string;
+    trimmedQuery: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const prev = prevFilterStateRef.current;
+    if (!prev) {
+      prevFilterStateRef.current = {
+        nonSearchFilterKey,
+        trimmedQuery: trimmedDeferredQuery,
+      };
+      return undefined;
+    }
+
+    const filterChanged = prev.nonSearchFilterKey !== nonSearchFilterKey;
+    const queryChanged = prev.trimmedQuery !== trimmedDeferredQuery;
+    prevFilterStateRef.current = {
+      nonSearchFilterKey,
+      trimmedQuery: trimmedDeferredQuery,
+    };
+
+    if (!filterChanged && !queryChanged) {
+      return undefined;
+    }
+
+    if (filterChanged) {
+      announcePolite(latestResultsAnnouncementRef.current);
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      announcePolite(latestResultsAnnouncementRef.current);
+    }, SEARCH_ANNOUNCE_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [nonSearchFilterKey, trimmedDeferredQuery, announcePolite]);
+
+  useEffect(() => {
+    const { nextHadPollError, announcement, clearAssertive } =
+      resolvePollStatusAnnouncement({
+        pollStatus,
+        hadPollError: hadPollErrorRef.current,
+        dict,
+      });
+    hadPollErrorRef.current = nextHadPollError;
+
+    if (clearAssertive) {
+      setAssertiveStatusMessage("");
+    }
+    if (!announcement) return;
+
+    if (announcement.politeness === "assertive") {
+      setAssertiveStatusMessage(announcement.message);
+    } else {
+      announcePolite(announcement.message);
+    }
+  }, [pollStatus, dict, announcePolite]);
 
   const handleTrackTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -470,9 +612,7 @@ export function UpdateFeedClient({
         {filteredUpdates.length === 0 ? (
           <FeedEmptyState
             activeTrack={activeTrack}
-            activeCount={
-              activeTrack === "official" ? officialItems.length : rumorItems.length
-            }
+            activeCount={activeTrackCount}
             searchQuery={searchQuery}
             onReset={resetActiveFilters}
             dict={dict}
@@ -539,6 +679,17 @@ export function UpdateFeedClient({
           dict={dict}
         />
       )}
+
+      <LiveStatusRegion
+        message={politeStatusMessage}
+        politeness="polite"
+        data-testid="feed-live-status"
+      />
+      <LiveStatusRegion
+        message={assertiveStatusMessage}
+        politeness="assertive"
+        data-testid="feed-live-alert"
+      />
     </div>
     </RelativeTimeProvider>
   );

@@ -136,6 +136,12 @@ export const ko: Dictionary = {
     resetFilters: "필터 초기화",
     noResultsFor: (query) => `“${query}”에 대한 결과가 없습니다`,
   },
+  status: {
+    resultsCount: (count) => `${count}개의 업데이트가 필터와 일치합니다.`,
+    searchResultsCount: (count, query) =>
+      `“${query}”에 대한 업데이트 ${count}개를 찾았습니다.`,
+    refreshRecovered: "피드 연결이 복구되었습니다. 업데이트가 최신 상태입니다.",
+  },
   loadMore: "업데이트 더 불러오기",
   breadcrumb: {
     viewAll: (label) => `${label} 전체 보기`,
