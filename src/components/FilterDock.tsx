@@ -57,7 +57,7 @@ export function FeedCommandBar({
   rumorCount,
 }: FeedCommandBarProps) {
   return (
-    <div className="command-bar">
+    <section aria-label={dict.aria.feedControls} className="command-bar">
       <div className="mx-auto flex max-w-feed flex-col gap-2 px-4 py-1.5 sm:flex-row sm:items-center sm:gap-2.5">
         <div
           className="inset-panel inline-flex shrink-0 items-center gap-1 rounded-lg p-1"
@@ -117,31 +117,36 @@ export function FeedCommandBar({
           </button>
         </div>
 
-        <label htmlFor="feed-search" className="sr-only">
-          {dict.aria.searchUpdates}
-        </label>
-        <SearchField
-          icon={Search}
-          id="feed-search"
-          type="search"
+        <search
+          role="search"
           aria-label={dict.aria.searchUpdates}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onClear={() => setSearchQuery("")}
-          clearLabel={dict.aria.clearSearch}
-          placeholder={
-            domain === "hardware"
-              ? activeTrack === "official"
-                ? dict.filter.searchPlaceholderOfficialHw
-                : dict.filter.searchPlaceholderRumorHw
-              : activeTrack === "official"
-                ? dict.filter.searchPlaceholderOfficialAi
-                : dict.filter.searchPlaceholderRumorAi
-          }
-          className="sm:ml-auto sm:max-w-72"
-        />
+          className="min-w-0 flex-1 sm:ml-auto sm:max-w-72"
+        >
+          <label htmlFor="feed-search" className="sr-only">
+            {dict.aria.searchUpdates}
+          </label>
+          <SearchField
+            icon={Search}
+            id="feed-search"
+            type="search"
+            aria-label={dict.aria.searchUpdates}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery("")}
+            clearLabel={dict.aria.clearSearch}
+            placeholder={
+              domain === "hardware"
+                ? activeTrack === "official"
+                  ? dict.filter.searchPlaceholderOfficialHw
+                  : dict.filter.searchPlaceholderRumorHw
+                : activeTrack === "official"
+                  ? dict.filter.searchPlaceholderOfficialAi
+                  : dict.filter.searchPlaceholderRumorAi
+            }
+          />
+        </search>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -194,12 +199,16 @@ export function FilterDock({
     activeTrack === "official" ? "accent" : "signal";
 
   return (
-    <section className="mx-auto mt-3 max-w-feed px-4">
+    <section aria-label={dict.aria.feedFilters} className="mx-auto mt-3 max-w-feed px-4">
       <Surface variant="dock" className="rounded-xl p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center gap-2">
           {activeTrack === "official" ? (
             <>
-              <div className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5">
+              <div
+                role="group"
+                aria-label={dict.aria.audienceFilter}
+                className="inline-flex items-center gap-0.5 rounded-md border border-line bg-surface p-0.5"
+              >
                 {(
                   [
                     { id: "all", label: dict.filter.audienceAll, icon: Filter },
@@ -285,29 +294,35 @@ export function FilterDock({
             </>
           ) : (
             <>
-              {(
-                [
-                  { id: "all", label: dict.filter.credibilityAll },
-                  { id: "high", label: dict.filter.credibilityHigh },
-                  { id: "medium_plus", label: dict.filter.credibilityMediumPlus },
-                  { id: "unverified_low", label: dict.filter.credibilityUnverifiedLow },
-                ] as const
-              ).map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setCredibilityFilter(id)}
-                  aria-pressed={credibilityFilter === id}
-                  className={cn(
-                    FILTER_BUTTON,
-                    credibilityFilter === id
-                      ? "bg-signal text-on-signal ring-1 ring-signal"
-                      : INACTIVE_FILTER
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
+              <div
+                role="group"
+                aria-label={dict.aria.credibilityFilter}
+                className="flex flex-wrap items-center gap-2"
+              >
+                {(
+                  [
+                    { id: "all", label: dict.filter.credibilityAll },
+                    { id: "high", label: dict.filter.credibilityHigh },
+                    { id: "medium_plus", label: dict.filter.credibilityMediumPlus },
+                    { id: "unverified_low", label: dict.filter.credibilityUnverifiedLow },
+                  ] as const
+                ).map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setCredibilityFilter(id)}
+                    aria-pressed={credibilityFilter === id}
+                    className={cn(
+                      FILTER_BUTTON,
+                      credibilityFilter === id
+                        ? "bg-signal text-on-signal ring-1 ring-signal"
+                        : INACTIVE_FILTER
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
               <select
                 value={rumorTypeFilter}
@@ -340,7 +355,11 @@ export function FilterDock({
           )}
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5">
+        <div
+          role="group"
+          aria-label={dict.aria.vendorFilter}
+          className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5"
+        >
           <button
             type="button"
             onClick={() => setSelectedVendor("all")}

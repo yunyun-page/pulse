@@ -367,6 +367,13 @@ export function UpdateFeedClient({
   return (
     <RelativeTimeProvider locale={locale}>
     <div className="min-h-screen pb-16">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:inline-flex focus:min-h-10 focus:items-center focus:rounded-md focus:bg-accent focus:px-3.5 focus:py-2 focus:text-xs focus:font-semibold focus:text-on-accent focus:shadow-raised"
+      >
+        {dict.aria.skipToMain}
+      </a>
+
       <div
         data-chrome-visible={chromeVisible ? "true" : "false"}
         onFocusCapture={(event) => {
@@ -442,7 +449,7 @@ export function UpdateFeedClient({
       />
 
       {/* Main Feed */}
-      <main className="mx-auto mt-4 max-w-feed px-4">
+      <main id="main-content" tabIndex={-1} className="mx-auto mt-4 max-w-feed px-4">
         <div
           id="feed-panel"
           role="tabpanel"

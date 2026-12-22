@@ -1,9 +1,15 @@
 export const en = {
   aria: {
+    skipToMain: "Skip to main content",
     feedDomain: "Feed domain",
     themeMode: "Theme mode",
+    feedControls: "Feed controls",
     feedTracks: "Feed tracks",
     searchUpdates: "Search updates",
+    feedFilters: "Feed filters",
+    audienceFilter: "Filter by audience",
+    credibilityFilter: "Filter by credibility",
+    vendorFilter: "Filter by vendor",
     breadcrumb: "Breadcrumb",
     clearSearch: "Clear search",
     close: "Close",
