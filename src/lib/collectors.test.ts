@@ -572,10 +572,6 @@ function parseRssOrAtomEagerReference(
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
   const candidates = filteredItems.slice(0, limit);
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
 
   return {
     candidates,
@@ -585,7 +581,8 @@ function parseRssOrAtomEagerReference(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      // PR #15: RSS/Atom snapshots no longer persist seenIds.
+      seenIds: [],
     },
   };
 }
@@ -1132,3 +1129,178 @@ async function withMockedFetch(
     globalThis.fetch = originalFetch;
   }
 }
+
+const PREV_SNAPSHOT_WITH_SEEN: SourceSnapshot = {
+  sourceId: "test-source",
+  lastCheckedAt: "2026-12-21T00:00:00.000Z",
+  lastSuccessAt: "2026-12-21T00:00:00.000Z",
+  seenIds: ["legacy-seen-1", "legacy-seen-2"],
+};
+
+async function withMockedFetchBody(
+  body: string,
+  fn: () => Promise<void>
+): Promise<void> {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(body, { status: 200 })) as typeof fetch;
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+}
+
+test("collectRssOrAtom emits empty seenIds for both RSS and Atom feeds", async () => {
+  const rssXml = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>AI Model Launch</title><link>https://example.com/post-1</link><guid>post-1</guid><description>Details about the launch</description><pubDate>Mon, 22 Dec 2026 00:00:00 GMT</pubDate></item></channel></rss>`;
+  await withMockedFetchBody(rssXml, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "openai-news", type: "rss" }),
+      PREV_SNAPSHOT_WITH_SEEN,
+      5
+    );
+    assert.equal(out.candidates.length, 1);
+    assert.deepEqual(out.nextSnapshot.seenIds, []);
+  });
+
+  const atomXml = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:1</id><title>Release v2.0</title><link href="https://example.com/v2"/><updated>2026-12-22T00:00:00Z</updated><summary>Release notes</summary></entry></feed>`;
+  await withMockedFetchBody(atomXml, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "claude-code", type: "atom" }),
+      PREV_SNAPSHOT_WITH_SEEN,
+      5
+    );
+    assert.equal(out.candidates.length, 1);
+    assert.deepEqual(out.nextSnapshot.seenIds, []);
+  });
+});
+
+test("collectHtmlChangelog emits empty seenIds and still checks prevSnapshot.lastHash in Strategy 3", async () => {
+  const articleHtml = `<html><body><article><h2>Cursor 1.2</h2><a href="/changelog/1-2">Read</a><time datetime="2026-12-22T00:00:00Z"></time><p>New agent features</p></article></body></html>`;
+  await withMockedFetchBody(articleHtml, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "cursor-changelog", type: "html_changelog", url: "https://cursor.com/changelog" }),
+      PREV_SNAPSHOT_WITH_SEEN,
+      5
+    );
+    assert.equal(out.candidates.length, 1);
+    assert.deepEqual(out.nextSnapshot.seenIds, []);
+  });
+
+  // Strategy 3: no <article> and no /changelog/ links -> falls back to page hash comparison
+  const plainHtml = `<html><body><main><div>Changelog updated with new runtime improvements</div></main></body></html>`;
+  const pageHash = sha256(stripHtml(plainHtml).slice(0, 3000));
+
+  await withMockedFetchBody(plainHtml, async () => {
+    // Same lastHash -> no candidate emitted
+    const unchanged = await collectFromSource(
+      makeFeedSource({ id: "cursor-changelog", type: "html_changelog", url: "https://cursor.com/changelog" }),
+      { ...PREV_SNAPSHOT_WITH_SEEN, lastHash: pageHash },
+      5
+    );
+    assert.equal(unchanged.candidates.length, 0);
+    assert.deepEqual(unchanged.nextSnapshot.seenIds, []);
+
+    // Different lastHash -> page-change candidate emitted
+    const changed = await collectFromSource(
+      makeFeedSource({ id: "cursor-changelog", type: "html_changelog", url: "https://cursor.com/changelog" }),
+      { ...PREV_SNAPSHOT_WITH_SEEN, lastHash: "different-hash" },
+      5
+    );
+    assert.equal(changed.candidates.length, 1);
+    assert.equal(changed.candidates[0].contentHash, pageHash);
+    assert.deepEqual(changed.nextSnapshot.seenIds, []);
+  });
+});
+
+test("collectHnAlgolia emits empty seenIds", async () => {
+  const hnJson = JSON.stringify({
+    hits: [
+      {
+        objectID: "42001",
+        title: "OpenAI announces new LLM benchmark",
+        url: "https://example.com/hn-story",
+        points: 120,
+        num_comments: 45,
+        created_at: "2026-12-22T00:00:00.000Z",
+      },
+    ],
+  });
+  await withMockedFetchBody(hnJson, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "hn-ai", type: "hn_algolia", track: "rumor" }),
+      PREV_SNAPSHOT_WITH_SEEN,
+      5
+    );
+    assert.equal(out.candidates.length, 1);
+    assert.deepEqual(out.nextSnapshot.seenIds, []);
+  });
+});
+
+test("collectHfDailyPapers emits empty seenIds", async () => {
+  const hfJson = JSON.stringify([
+    {
+      publishedAt: "2026-12-22T00:00:00.000Z",
+      paper: {
+        id: "2612.12345",
+        title: "Scaling Reasoning Transformers",
+        summary: "An abstract about reasoning models.",
+        upvotes: 88,
+      },
+    },
+  ]);
+  await withMockedFetchBody(hfJson, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "hf-daily-papers", type: "hf_daily_papers", track: "rumor" }),
+      PREV_SNAPSHOT_WITH_SEEN,
+      5
+    );
+    assert.equal(out.candidates.length, 1);
+    assert.deepEqual(out.nextSnapshot.seenIds, []);
+  });
+});
+
+test("collectOpenRouterModels retains up to 1500 seenIds and detects newly added models on subsequent runs", async () => {
+  const models = Array.from({ length: 1600 }, (_, i) => ({
+    id: `vendor/model-${i}`,
+    name: `Model ${i}`,
+    created: 1766000000 + i,
+    context_length: 128000,
+    pricing: { prompt: "0.000001", completion: "0.000002" },
+  }));
+
+  await withMockedFetchBody(JSON.stringify({ data: models }), async () => {
+    // First run (empty seenIds) takes top min(5, limit) and caps seenIds at 1500
+    const first = await collectFromSource(
+      makeFeedSource({ id: "openrouter-models", type: "openrouter_models" }),
+      undefined,
+      10
+    );
+    assert.equal(first.candidates.length, 5);
+    assert.equal(first.nextSnapshot.seenIds.length, 1500);
+    assert.equal(first.nextSnapshot.seenIds[0], "vendor/model-0");
+  });
+
+  // Subsequent run with one newly added model
+  const nextModels = [
+    { id: "vendor/brand-new-model", name: "Brand New", created: 1767000000 },
+    { id: "vendor/existing-model", name: "Existing", created: 1766000000 },
+  ];
+  await withMockedFetchBody(JSON.stringify({ data: nextModels }), async () => {
+    const second = await collectFromSource(
+      makeFeedSource({ id: "openrouter-models", type: "openrouter_models" }),
+      {
+        sourceId: "openrouter-models",
+        lastCheckedAt: "2026-12-21T00:00:00.000Z",
+        seenIds: ["vendor/existing-model"],
+      },
+      10
+    );
+    assert.equal(second.candidates.length, 1);
+    assert.equal(second.candidates[0].externalId, "openrouter-models:vendor/brand-new-model");
+    assert.deepEqual(second.nextSnapshot.seenIds, [
+      "vendor/brand-new-model",
+      "vendor/existing-model",
+    ]);
+  });
+});
+

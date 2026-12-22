@@ -1,6 +1,13 @@
 import { collectFromSource } from "./collectors";
 import { getSourcesByDomain } from "./sources";
-import { readStore, writeStore, acquireSyncLock, releaseSyncLock } from "./storage";
+import {
+  readSnapshots,
+  readStore,
+  writeSnapshots,
+  writeStore,
+  acquireSyncLock,
+  releaseSyncLock,
+} from "./storage";
 import {
   buildOfficialItem,
   evaluateRumorBatch,
@@ -145,7 +152,10 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
   const maxTranslations =
     options.maxTranslationsPerSync ?? MAX_TRANSLATIONS_PER_SYNC;
 
-  const store = await readStore(domain);
+  const [store, snapshots] = await Promise.all([
+    readStore(domain),
+    readSnapshots(domain),
+  ]);
   const syncedAt = new Date().toISOString();
   const domainSources = getSourcesByDomain(domain);
 
@@ -173,7 +183,7 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
     targetSources.map(async (source) => {
       const perSourceLimit =
         limitPerSource ?? (source.track === "official" ? officialLimit : rumorLimit);
-      const output = await collectFromSource(source, store.snapshots[source.id], perSourceLimit);
+      const output = await collectFromSource(source, snapshots[source.id], perSourceLimit);
       return { source, output };
     })
   );
@@ -194,7 +204,7 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
 
     if (result.status === "fulfilled") {
       const { output } = result.value;
-      store.snapshots[source.id] = output.nextSnapshot;
+      snapshots[source.id] = output.nextSnapshot;
 
       let sourceNewCount = 0;
       for (const candidate of output.candidates) {
@@ -260,13 +270,13 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
     } else {
       const errorMessage =
         result.reason instanceof Error ? result.reason.message : String(result.reason);
-      const prev = store.snapshots[source.id];
-      store.snapshots[source.id] = {
+      const prev = snapshots[source.id];
+      snapshots[source.id] = {
         sourceId: source.id,
         lastCheckedAt: syncedAt,
         lastSuccessAt: prev?.lastSuccessAt,
         lastHash: prev?.lastHash,
-        seenIds: prev?.seenIds ?? [],
+        seenIds: source.type === "openrouter_models" ? (prev?.seenIds ?? []) : [],
         lastError: errorMessage,
         ...(prev?.etag ? { etag: prev.etag } : {}),
         ...(prev?.lastModified ? { lastModified: prev.lastModified } : {}),
@@ -453,6 +463,16 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
     // Keep the English items; translation is best-effort.
   }
 
+  const openRouterSourceIds = new Set(
+    domainSources.filter((s) => s.type === "openrouter_models").map((s) => s.id)
+  );
+  for (const [sourceId, snap] of Object.entries(snapshots)) {
+    if (!openRouterSourceIds.has(sourceId) && snap.seenIds.length > 0) {
+      snapshots[sourceId] = { ...snap, seenIds: [] };
+    }
+  }
+
+  await writeSnapshots(snapshots, domain);
   await writeStore(store, domain);
 
   const totalFetched = currentReports.reduce((acc, r) => acc + r.fetchedCount, 0);

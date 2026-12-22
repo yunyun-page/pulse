@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { getSourcesByDomain } from "./sources";
-import { readStore } from "./storage";
+import { readSnapshots, readStore } from "./storage";
 import { runSync } from "./sync";
+import type { SourceSnapshot, StoreData } from "./types";
 
 const VALID_RSS = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Feed</title>
@@ -106,7 +107,7 @@ test("runSync persists validators on 200, handles 304 as ok with 0 fetched, and 
   try {
     process.chdir(tempDir);
 
-    // Pass 1: HTTP 200 populates etag & lastModified in store.snapshots
+    // Pass 1: HTTP 200 populates etag & lastModified in snapshots
     const pass1Result = await runSync({
       domain: "ai",
       track: "official",
@@ -116,9 +117,9 @@ test("runSync persists validators on 200, handles 304 as ok with 0 fetched, and 
     assert.equal(pass1Result.reports.length, officialSources.length);
     assert.ok(pass1Result.reports.every((r) => r.status === "ok"));
 
-    const storeAfterPass1 = await readStore("ai");
-    const errorSnapBefore = storeAfterPass1.snapshots[errorSource.id];
-    const cachedSnapBefore = storeAfterPass1.snapshots[cachedSource.id];
+    const snapshotsAfterPass1 = await readSnapshots("ai");
+    const errorSnapBefore = snapshotsAfterPass1[errorSource.id];
+    const cachedSnapBefore = snapshotsAfterPass1[cachedSource.id];
     assert.equal(errorSnapBefore?.etag, `"etag-${errorSource.id}"`);
     assert.equal(errorSnapBefore?.lastModified, "Mon, 21 Dec 2026 00:00:00 GMT");
     assert.equal(cachedSnapBefore?.etag, `"etag-${cachedSource.id}"`);
@@ -154,9 +155,9 @@ test("runSync persists validators on 200, handles 304 as ok with 0 fetched, and 
       "Mon, 21 Dec 2026 00:00:00 GMT"
     );
 
-    const storeAfterPass2 = await readStore("ai");
-    const errorSnapAfter = storeAfterPass2.snapshots[errorSource.id];
-    const cachedSnapAfter = storeAfterPass2.snapshots[cachedSource.id];
+    const snapshotsAfterPass2 = await readSnapshots("ai");
+    const errorSnapAfter = snapshotsAfterPass2[errorSource.id];
+    const cachedSnapAfter = snapshotsAfterPass2[cachedSource.id];
 
     // Error branch must preserve validators, lastHash, and seenIds
     assert.equal(errorSnapAfter?.etag, errorSnapBefore.etag);
@@ -179,5 +180,126 @@ test("runSync persists validators on 200, handles 304 as ok with 0 fetched, and 
       else process.env[k] = v;
     }
     rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+
+test("runSync migrates legacy snapshots, preserves seenIds on error only for openrouter_models, and writes snapshots before store", async () => {
+  const legacySnapshots: Record<string, SourceSnapshot> = {
+    "openrouter-models": {
+      sourceId: "openrouter-models",
+      lastCheckedAt: "2026-12-21T00:00:00.000Z",
+      lastSuccessAt: "2026-12-21T00:00:00.000Z",
+      lastHash: "or-hash",
+      seenIds: ["openai/gpt-5", "anthropic/claude-4"],
+    },
+    "openai-news": {
+      sourceId: "openai-news",
+      lastCheckedAt: "2026-12-21T00:00:00.000Z",
+      lastSuccessAt: "2026-12-21T00:00:00.000Z",
+      lastHash: "openai-hash",
+      seenIds: ["openai-news:legacy-1", "openai-news:legacy-2"],
+    },
+    "cursor-changelog": {
+      sourceId: "cursor-changelog",
+      lastCheckedAt: "2026-12-21T00:00:00.000Z",
+      lastSuccessAt: "2026-12-21T00:00:00.000Z",
+      lastHash: "cursor-page-hash",
+      seenIds: ["cursor-changelog:legacy-1"],
+    },
+    "hn-ai": {
+      sourceId: "hn-ai",
+      lastCheckedAt: "2026-12-21T00:00:00.000Z",
+      lastSuccessAt: "2026-12-21T00:00:00.000Z",
+      lastHash: "hn-hash",
+      seenIds: ["hn-ai:legacy-rumor-id"],
+    },
+  };
+
+  const legacyStore: StoreData = {
+    lastSyncedAt: "2026-12-21T00:00:00.000Z",
+    updates: [],
+    snapshots: legacySnapshots,
+    syncLogs: [],
+  };
+
+  const kv = new Map<string, string>([["store:v2", JSON.stringify(legacyStore)]]);
+  const kvWrites: string[] = [];
+
+  const prevFetch = globalThis.fetch;
+  const prevEnv = {
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_KV_NAMESPACE_ID: process.env.CLOUDFLARE_KV_NAMESPACE_ID,
+    CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+  };
+
+  process.env.CLOUDFLARE_ACCOUNT_ID = "test-account";
+  process.env.CLOUDFLARE_KV_NAMESPACE_ID = "test-ns";
+  process.env.CLOUDFLARE_API_TOKEN = "test-token";
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/storage/kv/namespaces/")) {
+      const key = decodeURIComponent(url.split("/values/")[1].split("?")[0]);
+      const method = init?.method ?? "GET";
+      if (method === "PUT") {
+        kvWrites.push(key);
+        kv.set(key, String(init?.body ?? ""));
+        return new Response("{}", { status: 200 });
+      }
+      if (method === "DELETE") {
+        kv.delete(key);
+        return new Response("{}", { status: 200 });
+      }
+      const val = kv.get(key);
+      if (val === undefined) return new Response("Not Found", { status: 404 });
+      return new Response(val, { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+
+    // Simulate collector HTTP failures for all upstream sources during this official-only sync
+    return new Response("Upstream unavailable", { status: 503, statusText: "Service Unavailable" });
+  }) as typeof fetch;
+
+  try {
+    await runSync({ domain: "ai", track: "official", useLlm: false, maxTranslationsPerSync: 0 });
+
+    // Verify write order: snapshots:v2 MUST be written before store:v2
+    const snapWriteIdx = kvWrites.indexOf("snapshots:v2");
+    const storeWriteIdx = kvWrites.indexOf("store:v2");
+    assert.ok(snapWriteIdx !== -1, "snapshots:v2 must be written");
+    assert.ok(storeWriteIdx !== -1, "store:v2 must be written");
+    assert.ok(
+      snapWriteIdx < storeWriteIdx,
+      `snapshots:v2 must be written before store:v2 (writes: ${kvWrites.join(", ")})`
+    );
+
+    // Verify store:v2 has zero snapshots bytes
+    const persistedStore = JSON.parse(kv.get("store:v2")!) as Record<string, unknown>;
+    assert.equal("snapshots" in persistedStore, false, "store:v2 must not contain snapshots");
+
+    // Verify snapshots:v2 preserves seenIds ONLY for openrouter_models
+    const persistedSnapshots = JSON.parse(kv.get("snapshots:v2")!) as Record<
+      string,
+      SourceSnapshot
+    >;
+    assert.deepEqual(persistedSnapshots["openrouter-models"].seenIds, [
+      "openai/gpt-5",
+      "anthropic/claude-4",
+    ]);
+    assert.deepEqual(persistedSnapshots["openai-news"].seenIds, []);
+    assert.deepEqual(persistedSnapshots["cursor-changelog"].seenIds, []);
+    assert.equal(persistedSnapshots["cursor-changelog"].lastHash, "cursor-page-hash");
+    // Untouched rumor source from legacy store should also have its write-only seenIds stripped
+    assert.deepEqual(persistedSnapshots["hn-ai"].seenIds, []);
+  } finally {
+    globalThis.fetch = prevFetch;
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });

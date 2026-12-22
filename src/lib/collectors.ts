@@ -288,11 +288,6 @@ export function parseRssOrAtomFeed(
     };
   });
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount,
@@ -301,7 +296,7 @@ export function parseRssOrAtomFeed(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
     },
   };
 }
@@ -501,11 +496,6 @@ async function collectHtmlChangelog(
     }
   }
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: candidates.length,
@@ -514,7 +504,7 @@ async function collectHtmlChangelog(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
       ...(fetched.etag ? { etag: fetched.etag } : {}),
       ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
@@ -583,11 +573,6 @@ async function collectHnAlgolia(
     };
   });
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: aiHits.length,
@@ -596,7 +581,7 @@ async function collectHnAlgolia(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
       ...(fetched.etag ? { etag: fetched.etag } : {}),
       ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
@@ -662,11 +647,6 @@ async function collectHfDailyPapers(
     });
   }
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: list.length,
@@ -675,7 +655,7 @@ async function collectHfDailyPapers(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
       ...(fetched.etag ? { etag: fetched.etag } : {}),
       ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
