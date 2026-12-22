@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { SourceConfig, SyncSourceReport } from "@/lib/types";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
-import { getFocusTrapTarget } from "@/lib/modalFocus";
+import { getFocusTrapTarget, isolateModalSiblings } from "@/lib/modalFocus";
 import { Badge, IconButton, SectionLabel } from "./ui";
 
 interface SourcesModalProps {
@@ -41,20 +42,8 @@ export function SourcesModal({
         ) ?? []
       );
 
-    modal?.focus();
-    const inertSiblings: Array<{ element: HTMLElement; inert: boolean }> = [];
-    let modalRoot: HTMLElement | null = modal ?? null;
-    while (modalRoot?.parentElement && modalRoot.parentElement !== document.body) {
-      modalRoot = modalRoot.parentElement;
-    }
-    if (modalRoot?.parentElement === document.body) {
-      for (const sibling of Array.from(document.body.children)) {
-        if (sibling === modalRoot) continue;
-        const element = sibling as HTMLElement;
-        inertSiblings.push({ element, inert: element.inert });
-        element.inert = true;
-      }
-    }
+    (getFocusable()[0] ?? modal)?.focus();
+    const restoreSiblings = isolateModalSiblings(modal, document.body);
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -89,12 +78,14 @@ export function SourcesModal({
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
-      for (const { element, inert } of inertSiblings) element.inert = inert;
+      restoreSiblings();
       previous?.focus();
     };
   }, [onClose]);
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={onClose}
@@ -105,7 +96,7 @@ export function SourcesModal({
         aria-modal="true"
         aria-labelledby="sources-title"
         tabIndex={-1}
-        className="surface-modal max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-xl p-5 outline-none sm:rounded-xl"
+        className="surface-modal max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-xl p-5 sm:rounded-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line pb-3">
@@ -179,6 +170,7 @@ export function SourcesModal({
           </div>
         ))}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
