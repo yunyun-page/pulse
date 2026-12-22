@@ -1,10 +1,13 @@
 import { UpdateFeedClient } from "./UpdateFeedClient";
 import { APP_BUILD_ID } from "@/lib/build-info";
 import {
+  prepareInitialFeedData,
+  type RawSearchParams,
+} from "@/lib/feedQuery";
+import {
   buildCollectionJsonLd,
   buildWebsiteJsonLd,
   getDomainRoutePrefix,
-  selectJsonLdItems,
   serializeJsonLd,
   type VendorHubInfo,
 } from "@/lib/seo";
@@ -23,6 +26,7 @@ interface FeedPageShellProps {
   title?: string;
   description?: string;
   path?: string;
+  searchParams?: Promise<RawSearchParams> | RawSearchParams;
 }
 
 /**
@@ -38,13 +42,28 @@ export async function FeedPageShell({
   title,
   description,
   path,
+  searchParams,
 }: FeedPageShellProps) {
-  const store = await readStore(domain);
+  const [store, resolvedSearchParams] = await Promise.all([
+    readStore(domain),
+    searchParams ? Promise.resolve(searchParams) : Promise.resolve(undefined),
+  ]);
   const evaluator = resolveEvaluatorInfo(store);
-  const scopedUpdates = hub
-    ? store.updates.filter((item) => item.vendor === hub.vendor)
-    : store.updates;
-  const clientUpdates = scopedUpdates.map((item) =>
+  const {
+    initialFilters,
+    initialUpdates,
+    initialTotal,
+    initialHasMore,
+    initialCounts,
+    initialRumorVendors,
+    jsonLdItems,
+  } = prepareInitialFeedData({
+    store,
+    domain,
+    hub,
+    searchParams: resolvedSearchParams,
+  });
+  const clientUpdates = initialUpdates.map((item) =>
     projectClientUpdate(item, locale)
   );
   const resolvedPath = hub?.path ?? path ?? "";
@@ -52,7 +71,7 @@ export async function FeedPageShell({
     name: hub ? `${hub.vendor} Updates · Pulse` : (title ?? ""),
     description: hub ? hub.description : (description ?? ""),
     path: resolvedPath,
-    items: selectJsonLdItems(clientUpdates),
+    items: jsonLdItems,
     breadcrumbs: hub
       ? [
           {
@@ -79,6 +98,11 @@ export async function FeedPageShell({
         locale={locale}
         initialVendor={hub?.vendor}
         initialUpdates={clientUpdates}
+        initialTotal={initialTotal}
+        initialHasMore={initialHasMore}
+        initialCounts={initialCounts}
+        initialRumorVendors={initialRumorVendors}
+        initialFilters={initialFilters}
         initialLastSyncedAt={store.lastSyncedAt}
         initialSyncLogs={store.syncLogs}
         sources={getSourcesByDomain(domain)}

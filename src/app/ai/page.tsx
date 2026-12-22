@@ -14,7 +14,13 @@ export const metadata: Metadata = buildFeedMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default function AiPage() {
+import type { RawSearchParams } from "@/lib/feedQuery";
+
+interface FeedPageProps {
+  searchParams: Promise<RawSearchParams>;
+}
+
+export default function AiPage({ searchParams }: FeedPageProps) {
   return (
     <FeedPageShell
       domain="ai"
@@ -22,6 +28,7 @@ export default function AiPage() {
       title={PAGE_TITLE}
       description={PAGE_DESCRIPTION}
       path="/ai"
+      searchParams={searchParams}
     />
   );
 }
