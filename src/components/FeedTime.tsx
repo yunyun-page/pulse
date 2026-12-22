@@ -19,6 +19,57 @@ function intlLocale(locale: Locale): string {
   return locale === "ko" ? "ko-KR" : "en-US";
 }
 
+type DateTimeFormatVariant = "short-date" | "absolute-datetime";
+
+const DATE_TIME_FORMAT_OPTIONS: Record<
+  DateTimeFormatVariant,
+  Intl.DateTimeFormatOptions
+> = {
+  "short-date": {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  },
+  "absolute-datetime": {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  },
+};
+
+const relativeTimeFormatterCache = new Map<string, Intl.RelativeTimeFormat>();
+const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getRelativeTimeFormatter(locale: Locale): Intl.RelativeTimeFormat {
+  const tag = intlLocale(locale);
+  let formatter = relativeTimeFormatterCache.get(tag);
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(tag, {
+      numeric: "auto",
+      style: "narrow",
+    });
+    relativeTimeFormatterCache.set(tag, formatter);
+  }
+  return formatter;
+}
+
+function getDateTimeFormatter(
+  locale: Locale,
+  variant: DateTimeFormatVariant
+): Intl.DateTimeFormat {
+  const tag = intlLocale(locale);
+  const key = `${tag}:${variant}`;
+  let formatter = dateTimeFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(tag, DATE_TIME_FORMAT_OPTIONS[variant]);
+    dateTimeFormatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Format an ISO timestamp in UTC without relying on the host timezone.
  */
@@ -28,6 +79,19 @@ export function formatUtcAbsolute(iso: string): string {
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(
     date.getUTCDate()
   )} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())} UTC`;
+}
+
+/**
+ * Format an ISO timestamp in the visitor's locale using a cached Intl.DateTimeFormat.
+ */
+export function formatLocalizedAbsolute(
+  iso: string | null | undefined,
+  locale: Locale = "en"
+): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return dictionaries[locale].time.unknownTime;
+  return getDateTimeFormatter(locale, "absolute-datetime").format(date);
 }
 
 /**
@@ -44,17 +108,12 @@ export function useLocalizedAbsoluteTime(
 
   return useMemo(() => {
     if (!iso) return null;
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return dictionaries[locale].time.unknownTime;
-    if (!localized) return formatUtcAbsolute(iso);
-    return new Intl.DateTimeFormat(intlLocale(locale), {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZoneName: "short",
-    }).format(date);
+    if (!localized) {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return dictionaries[locale].time.unknownTime;
+      return formatUtcAbsolute(iso);
+    }
+    return formatLocalizedAbsolute(iso, locale);
   }, [iso, localized, locale]);
 }
 
@@ -65,25 +124,18 @@ export function formatRelativeTime(
 ): string {
   const dict = dictionaries[locale];
   if (!iso) return dict.time.neverSynced;
-  const time = new Date(iso).getTime();
+  const date = new Date(iso);
+  const time = date.getTime();
   if (Number.isNaN(time)) return dict.time.unknown;
-  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), {
-    numeric: "auto",
-    style: "narrow",
-  });
   const diffSec = Math.floor((nowMs - time) / 1000);
-  if (diffSec < 60) return rtf.format(0, "second");
+  if (diffSec < 60) return getRelativeTimeFormatter(locale).format(0, "second");
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return rtf.format(-diffMin, "minute");
+  if (diffMin < 60) return getRelativeTimeFormatter(locale).format(-diffMin, "minute");
   const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return rtf.format(-diffHour, "hour");
+  if (diffHour < 24) return getRelativeTimeFormatter(locale).format(-diffHour, "hour");
   const diffDay = Math.floor(diffHour / 24);
-  if (diffDay < 30) return rtf.format(-diffDay, "day");
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(iso));
+  if (diffDay < 30) return getRelativeTimeFormatter(locale).format(-diffDay, "day");
+  return getDateTimeFormatter(locale, "short-date").format(date);
 }
 
 const RELATIVE_TICK_MS = 30 * 1000;
