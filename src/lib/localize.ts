@@ -1,4 +1,4 @@
-import type { LocalizedFields, UpdateItem } from "./types";
+import type { ClientUpdateItem, LocalizedFields } from "./types";
 import type { Locale } from "./i18n/config";
 
 function usable(value: string | undefined): string | undefined {
@@ -18,12 +18,12 @@ function usableSummary(value: string[] | undefined): string[] | undefined {
  * usable and falls back to the English original per field otherwise
  * (whitespace-only strings and empty summaries count as missing).
  */
-export function localizeItem(item: UpdateItem, locale: Locale): UpdateItem {
+export function localizeItem<T extends ClientUpdateItem>(item: T, locale: Locale): T {
   if (locale === "en") return item;
   const ko: LocalizedFields | undefined = item.translations?.ko;
   if (!ko) return item;
 
-  const localized: UpdateItem = {
+  const localized: T = {
     ...item,
     title: usable(ko.title) ?? item.title,
     headline: usable(ko.headline) ?? item.headline,

@@ -33,18 +33,18 @@ import { useFeedFilters } from "@/hooks/useFeedFilters";
 import { useFeedPolling, type EvaluatorInfo } from "@/hooks/useFeedPolling";
 import { useScrollDirectionReveal } from "@/hooks/useScrollDirectionReveal";
 import type {
+  ClientUpdateItem,
   Domain,
   SourceConfig,
   SyncSourceReport,
   Track,
-  UpdateItem,
 } from "@/lib/types";
 
 interface UpdateFeedClientProps {
   domain?: Domain;
   locale?: Locale;
   initialVendor?: string;
-  initialUpdates: UpdateItem[];
+  initialUpdates: ClientUpdateItem[];
   initialLastSyncedAt: string | null;
   initialSyncLogs: SyncSourceReport[];
   sources: SourceConfig[];
@@ -83,6 +83,7 @@ export function UpdateFeedClient({
     pollStatus,
   } = useFeedPolling({
     domain,
+    locale,
     vendorScope: initialVendor,
     initialUpdates,
     initialLastSyncedAt,

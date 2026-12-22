@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { APP_BUILD_ID } from "@/lib/build-info";
 import { filterUpdates, isCredibilityFilter, isImportanceFilter } from "@/lib/filter";
-import { getSourcesByDomain } from "@/lib/sources";
+import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n/config";
+import { projectClientUpdate } from "@/lib/projection";
 import { readStore, resolveEvaluatorInfo } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
 import { ifNoneMatchMatches } from "@/lib/http";
@@ -16,6 +17,8 @@ export async function GET(request: NextRequest) {
   const rawDomain = searchParams.get("domain");
   const domain: Domain =
     rawDomain === "hardware" || rawDomain === "compute" ? "hardware" : "ai";
+  const rawLocale = searchParams.get("locale");
+  const locale: Locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
 
   const track = searchParams.get("track");
   const audience = searchParams.get("audience");
@@ -32,7 +35,6 @@ export async function GET(request: NextRequest) {
 
   const store = await readStore(domain);
   const evaluator = resolveEvaluatorInfo(store);
-  const domainSources = getSourcesByDomain(domain);
 
   const filtered = filterUpdates(store.updates, {
     track: track === "official" || track === "rumor" ? track : "all",
@@ -44,8 +46,7 @@ export async function GET(request: NextRequest) {
     query: q,
   });
 
-  const vendors = Array.from(new Set(domainSources.map((s) => s.vendor)));
-  const etag = `W/"${store.lastSyncedAt ?? "none"}-${filtered.length}-${APP_BUILD_ID}"`;
+  const etag = `W/"${store.lastSyncedAt ?? "none"}-${filtered.length}-${locale}-${APP_BUILD_ID}"`;
 
   if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
     return new NextResponse(null, {
@@ -54,15 +55,15 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const updates = filtered.map((item) => projectClientUpdate(item, locale));
+
   return NextResponse.json(
     {
       domain,
-      updates: filtered,
+      updates,
       lastSyncedAt: store.lastSyncedAt,
       syncLogs: store.syncLogs,
-      total: filtered.length,
-      vendors,
-      sources: domainSources,
+      total: updates.length,
       evaluator,
       buildId: APP_BUILD_ID,
     },

@@ -128,6 +128,11 @@ export interface UpdateItem {
   translations?: Partial<Record<Exclude<Locale, "en">, LocalizedFields>>;
 }
 
+export type ClientUpdateItem = Omit<
+  UpdateItem,
+  "collectedAt" | "sourceId" | "domain" | "evaluatedBy"
+>;
+
 export interface SourceSnapshot {
   sourceId: string;
   lastCheckedAt: string;
