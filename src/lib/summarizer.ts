@@ -1705,7 +1705,8 @@ class GeminiRateLimiter {
 interface GeminiRunState {
   limiter: GeminiRateLimiter;
   quotaStore: GeminiQuotaStore;
-  quotaCache: Map<string, GeminiQuotaState>;
+  quotaCache: Map<string, GeminiQuotaState | null>;
+  pendingQuotaWrites: Set<Promise<void>>;
   degradedModels: Set<string>;
   exhaustedModels: Set<string>;
   failureCounts: Map<string, number>;
@@ -1719,6 +1720,7 @@ function createGeminiRunState(runtimeOptions: OpenRouterRuntimeOptions): GeminiR
     limiter: new GeminiRateLimiter(sleepFn, nowFn),
     quotaStore: runtimeOptions.geminiQuotaStore ?? getDefaultGeminiQuotaStore(),
     quotaCache: new Map(),
+    pendingQuotaWrites: new Set(),
     degradedModels: new Set(),
     exhaustedModels: new Set(),
     failureCounts: new Map(),
@@ -1731,16 +1733,17 @@ async function loadGeminiQuotaState(
   model: string,
   nowMs: number
 ): Promise<GeminiQuotaState | null> {
-  const cached = runState.quotaCache.get(model);
-  if (cached) return cached;
-  let state: GeminiQuotaState | null = null;
-  try {
-    state = await runState.quotaStore.get(model, nowMs);
-  } catch {
-    state = null;
+  if (runState.quotaCache.has(model)) {
+    return runState.quotaCache.get(model) ?? null;
   }
-  if (state) runState.quotaCache.set(model, state);
-  return state;
+  try {
+    const state = await runState.quotaStore.get(model, nowMs);
+    runState.quotaCache.set(model, state);
+    return state;
+  } catch {
+    // Do not cache null on transient KV errors so later checks can retry.
+    return null;
+  }
 }
 
 async function isGeminiModelAvailable(
@@ -1756,19 +1759,40 @@ async function isGeminiModelAvailable(
   return true;
 }
 
-async function recordGeminiAttempt(
+function trackGeminiQuotaWrite(runState: GeminiRunState, writePromise: Promise<void>): void {
+  const settled: Promise<void> = writePromise
+    .catch(() => {
+      // Quota bookkeeping is best-effort.
+    })
+    .finally(() => {
+      runState.pendingQuotaWrites.delete(settled);
+    });
+  runState.pendingQuotaWrites.add(settled);
+}
+
+async function flushGeminiQuotaWrites(runState: GeminiRunState): Promise<void> {
+  while (runState.pendingQuotaWrites.size > 0) {
+    await Promise.all(Array.from(runState.pendingQuotaWrites));
+  }
+}
+
+function recordGeminiAttempt(
   runState: GeminiRunState,
   model: string,
   nowMs: number
-): Promise<void> {
-  try {
-    await runState.quotaStore.recordAttempt(model, nowMs);
-  } catch {
-    // Quota bookkeeping is best-effort.
-  }
+): void {
   const cached = runState.quotaCache.get(model);
   if (cached) cached.count++;
   else runState.quotaCache.set(model, { count: 1, exhaustedUntilMs: 0, disabledUntilMs: 0 });
+
+  let writePromise: Promise<void>;
+  try {
+    writePromise = Promise.resolve(runState.quotaStore.recordAttempt(model, nowMs));
+  } catch {
+    // Quota bookkeeping is best-effort.
+    return;
+  }
+  trackGeminiQuotaWrite(runState, writePromise);
 }
 
 /**
@@ -1798,124 +1822,147 @@ async function callGeminiWithFallback<T>(params: {
   );
   let lastError: unknown = null;
 
-  for (const model of params.models) {
-    if (!(await isGeminiModelAvailable(params.runState, model, nowFn()))) {
-      continue;
+  try {
+    const prefetchNow = nowFn();
+    const modelsToPrefetch = Array.from(
+      new Set(
+        params.models.filter(
+          (model) =>
+            !params.runState.quotaCache.has(model) &&
+            !params.runState.degradedModels.has(model) &&
+            !params.runState.exhaustedModels.has(model)
+        )
+      )
+    );
+    if (modelsToPrefetch.length > 0) {
+      await Promise.all(
+        modelsToPrefetch.map((model) =>
+          loadGeminiQuotaState(params.runState, model, prefetchNow)
+        )
+      );
     }
 
-    let attempt = 0;
-    while (attempt < GEMINI_MAX_BURST_ATTEMPTS) {
-      await params.runState.limiter.acquire(model);
-      await recordGeminiAttempt(params.runState, model, nowFn());
-      attempt++;
+    for (const model of params.models) {
+      if (!(await isGeminiModelAvailable(params.runState, model, nowFn()))) {
+        continue;
+      }
 
-      try {
-        const result = await callGeminiRumorBatch({
-          client: params.client,
-          model,
-          systemInstruction: params.systemInstruction,
-          responseSchema: params.responseSchema,
-          inputJson: params.inputJson,
-          timeoutMs,
-        });
-        if (result.items.length === 0) {
-          throw new Error(`Gemini returned empty or unparseable JSON items (${model})`);
-        }
-        params.runState.hasSucceededOnce = true;
-        return { items: result.items as T[], resolvedModel: model };
-      } catch (err) {
-        lastError = err;
-        const info = classifyGeminiError(err);
+      let attempt = 0;
+      while (attempt < GEMINI_MAX_BURST_ATTEMPTS) {
+        await params.runState.limiter.acquire(model);
+        recordGeminiAttempt(params.runState, model, nowFn());
+        attempt++;
 
-        if (info.status === 401 || info.status === 403) {
-          console.error(
-            `[gemini rumor eval] ${model} auth failed (${info.status}), aborting Gemini chain: ${info.message}`
-          );
-          throw err;
-        }
-
-        if (info.status === 429 && info.rateLimitKind === "daily-quota") {
-          const now = nowFn();
-          const until = getNextPacificMidnightMs(now) + GEMINI_DAILY_QUOTA_BUFFER_MS;
-          params.runState.exhaustedModels.add(model);
-          try {
-            await params.runState.quotaStore.markExhausted(model, until, now);
-          } catch {
-            // Best-effort persistence; in-run exclusion above still applies.
+        try {
+          const result = await callGeminiRumorBatch({
+            client: params.client,
+            model,
+            systemInstruction: params.systemInstruction,
+            responseSchema: params.responseSchema,
+            inputJson: params.inputJson,
+            timeoutMs,
+          });
+          if (result.items.length === 0) {
+            throw new Error(`Gemini returned empty or unparseable JSON items (${model})`);
           }
-          const cached = params.runState.quotaCache.get(model);
-          if (cached) cached.exhaustedUntilMs = until;
-          console.warn(
-            `[gemini rumor eval] ${model} daily quota exhausted (RPD), falling back to next model until ${new Date(until).toISOString()}: ${info.message}`
-          );
-          break;
-        }
+          params.runState.hasSucceededOnce = true;
+          return { items: result.items as T[], resolvedModel: model };
+        } catch (err) {
+          lastError = err;
+          const info = classifyGeminiError(err);
 
-        if (info.status === 429) {
-          const delayMs =
-            info.retryDelayMs ??
-            Math.min(65_000, 4_000 * 2 ** (attempt - 1));
-          params.runState.limiter.noteBurst(model, delayMs);
-          if (attempt < GEMINI_MAX_BURST_ATTEMPTS) {
-            console.warn(
-              `[gemini rumor eval] ${model} burst rate-limited (429), backing off ${delayMs}ms and retrying same model`
+          if (info.status === 401 || info.status === 403) {
+            console.error(
+              `[gemini rumor eval] ${model} auth failed (${info.status}), aborting Gemini chain: ${info.message}`
             );
+            throw err;
+          }
+
+          if (info.status === 429 && info.rateLimitKind === "daily-quota") {
+            const now = nowFn();
+            const until = getNextPacificMidnightMs(now) + GEMINI_DAILY_QUOTA_BUFFER_MS;
+            params.runState.exhaustedModels.add(model);
+            try {
+              await params.runState.quotaStore.markExhausted(model, until, now);
+            } catch {
+              // Best-effort persistence; in-run exclusion above still applies.
+            }
+            const cached = params.runState.quotaCache.get(model);
+            if (cached) cached.exhaustedUntilMs = until;
+            console.warn(
+              `[gemini rumor eval] ${model} daily quota exhausted (RPD), falling back to next model until ${new Date(until).toISOString()}: ${info.message}`
+            );
+            break;
+          }
+
+          if (info.status === 429) {
+            const delayMs =
+              info.retryDelayMs ??
+              Math.min(65_000, 4_000 * 2 ** (attempt - 1));
+            params.runState.limiter.noteBurst(model, delayMs);
+            if (attempt < GEMINI_MAX_BURST_ATTEMPTS) {
+              console.warn(
+                `[gemini rumor eval] ${model} burst rate-limited (429), backing off ${delayMs}ms and retrying same model`
+              );
+              continue;
+            }
+            params.runState.degradedModels.add(model);
+            console.warn(
+              `[gemini rumor eval] ${model} burst rate-limit persisted, falling back to next model: ${info.message}`
+            );
+            break;
+          }
+
+          if (info.status === 404) {
+            const now = nowFn();
+            const until = now + GEMINI_DISABLED_COOLDOWN_MS;
+            params.runState.degradedModels.add(model);
+            try {
+              await params.runState.quotaStore.markDisabled(model, until, now);
+            } catch {
+              // Best-effort persistence.
+            }
+            console.warn(
+              `[gemini rumor eval] ${model} not found (404), disabling for 7 days and falling back: ${info.message}`
+            );
+            break;
+          }
+
+          if (info.status === 400) {
+            params.runState.degradedModels.add(model);
+            console.warn(
+              `[gemini rumor eval] ${model} rejected request (400), falling back to next model: ${info.message}`
+            );
+            break;
+          }
+
+          const failureCount = (params.runState.failureCounts.get(model) ?? 0) + 1;
+          params.runState.failureCounts.set(model, failureCount);
+          if (failureCount >= 2) params.runState.degradedModels.add(model);
+
+          if (attempt < 2) {
+            const delayMs = params.runtimeOptions.warmupRetryDelayMs ?? 2_000;
+            console.warn(
+              `[gemini rumor eval] ${model} transient failure, retrying once after ${delayMs}ms: ${info.message}`
+            );
+            if (delayMs > 0) await sleepFn(delayMs);
             continue;
           }
-          params.runState.degradedModels.add(model);
+
           console.warn(
-            `[gemini rumor eval] ${model} burst rate-limit persisted, falling back to next model: ${info.message}`
+            `[gemini rumor eval] ${model} failed, trying next fallback: ${info.message}`
           );
           break;
         }
-
-        if (info.status === 404) {
-          const now = nowFn();
-          const until = now + GEMINI_DISABLED_COOLDOWN_MS;
-          params.runState.degradedModels.add(model);
-          try {
-            await params.runState.quotaStore.markDisabled(model, until, now);
-          } catch {
-            // Best-effort persistence.
-          }
-          console.warn(
-            `[gemini rumor eval] ${model} not found (404), disabling for 7 days and falling back: ${info.message}`
-          );
-          break;
-        }
-
-        if (info.status === 400) {
-          params.runState.degradedModels.add(model);
-          console.warn(
-            `[gemini rumor eval] ${model} rejected request (400), falling back to next model: ${info.message}`
-          );
-          break;
-        }
-
-        const failureCount = (params.runState.failureCounts.get(model) ?? 0) + 1;
-        params.runState.failureCounts.set(model, failureCount);
-        if (failureCount >= 2) params.runState.degradedModels.add(model);
-
-        if (attempt < 2) {
-          const delayMs = params.runtimeOptions.warmupRetryDelayMs ?? 2_000;
-          console.warn(
-            `[gemini rumor eval] ${model} transient failure, retrying once after ${delayMs}ms: ${info.message}`
-          );
-          if (delayMs > 0) await sleepFn(delayMs);
-          continue;
-        }
-
-        console.warn(
-          `[gemini rumor eval] ${model} failed, trying next fallback: ${info.message}`
-        );
-        break;
       }
     }
-  }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("All Gemini fallback models failed or are quota-exhausted");
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("All Gemini fallback models failed or are quota-exhausted");
+  } finally {
+    await flushGeminiQuotaWrites(params.runState);
+  }
 }
 
 function buildRumorChunks(

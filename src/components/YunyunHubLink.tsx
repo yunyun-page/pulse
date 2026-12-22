@@ -8,10 +8,12 @@ import { cn } from "./ui";
  * 32px from sm up (width/height attributes stay 32, CSS scales it down).
  */
 export function YunyunHubLink({
+  label,
   size = 22,
   responsive = false,
   className,
 }: {
+  label: string;
   size?: 22 | 28 | 32;
   responsive?: boolean;
   className?: string;
@@ -27,7 +29,7 @@ export function YunyunHubLink({
   return (
     <a
       href="https://yunyun.page"
-      aria-label="윤윤 서비스 허브로 이동"
+      aria-label={label}
       draggable={false}
       className={cn(
         "flex shrink-0 items-center justify-center opacity-[0.78] transition-opacity duration-150 hover:opacity-100",

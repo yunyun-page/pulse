@@ -14,7 +14,13 @@ export const metadata: Metadata = buildFeedMetadata({
 
 export const dynamic = "force-dynamic";
 
-export default function ComputePage() {
+import type { RawSearchParams } from "@/lib/feedQuery";
+
+interface FeedPageProps {
+  searchParams: Promise<RawSearchParams>;
+}
+
+export default function ComputePage({ searchParams }: FeedPageProps) {
   return (
     <FeedPageShell
       domain="hardware"
@@ -22,6 +28,7 @@ export default function ComputePage() {
       title={PAGE_TITLE}
       description={PAGE_DESCRIPTION}
       path="/compute"
+      searchParams={searchParams}
     />
   );
 }

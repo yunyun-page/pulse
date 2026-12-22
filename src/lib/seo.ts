@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { Locale } from "./i18n/config";
 import { getSourcesByDomain } from "./sources";
 import { isPrereleaseItem } from "./prerelease";
+import { sanitizeHttpUrl } from "./url";
 import {
   buildVendorHubs,
   findVendorHub,
@@ -9,7 +10,7 @@ import {
   slugifyVendor,
   type VendorHubInfo,
 } from "./vendors";
-import type { Domain, UpdateItem } from "./types";
+import type { ClientUpdateItem, Domain } from "./types";
 
 export { buildVendorHubs, findVendorHub, getDomainRoutePrefix, slugifyVendor };
 export type { VendorHubInfo };
@@ -25,7 +26,9 @@ export const JSON_LD_ITEM_LIMIT = 20;
  * The items the default (Official, pre-releases hidden) feed actually shows.
  * JSON-LD is built from this list so structured data matches the visible DOM.
  */
-export function selectJsonLdItems(updates: readonly UpdateItem[]): UpdateItem[] {
+export function selectJsonLdItems<T extends ClientUpdateItem>(
+  updates: readonly T[]
+): T[] {
   return updates
     .filter((item) => item.track === "official" && !isPrereleaseItem(item))
     .slice(0, JSON_LD_ITEM_LIMIT);
@@ -59,14 +62,14 @@ export function buildCollectionJsonLd(params: {
   name: string;
   description: string;
   path: string;
-  items: UpdateItem[];
+  items: readonly ClientUpdateItem[];
   breadcrumbs?: BreadcrumbEntry[];
 }) {
   const fullUrl = `${SITE_URL}${params.path}`;
   const listItems = params.items.slice(0, JSON_LD_ITEM_LIMIT).map((item, idx) => ({
     "@type": "ListItem",
     position: idx + 1,
-    url: item.url,
+    url: sanitizeHttpUrl(item.url, SITE_URL),
     name: item.headline || item.title,
   }));
 
@@ -169,8 +172,12 @@ export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
-function escapeXml(value: string): string {
+const XML_10_ILLEGAL_CHARS =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+export function escapeXml(value: string): string {
   return value
+    .replace(XML_10_ILLEGAL_CHARS, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -189,7 +196,7 @@ export function buildRssXml(params: {
   description: string;
   sitePath: string;
   feedPath: string;
-  items: UpdateItem[];
+  items: readonly ClientUpdateItem[];
   lastBuildDate?: string | null;
 }): string {
   const channelLink = `${SITE_URL}${params.sitePath}`;
@@ -199,8 +206,9 @@ export function buildRssXml(params: {
   const itemsXml = recent
     .map((item) => {
       const title = escapeXml(`[${item.vendor}] ${item.headline || item.title}`);
-      const link = escapeXml(item.url);
-      const guid = escapeXml(item.id || item.url);
+      const safeUrl = sanitizeHttpUrl(item.url, SITE_URL);
+      const link = escapeXml(safeUrl);
+      const guid = escapeXml(item.id || safeUrl);
       const pubDate = toRfc2822(item.publishedAt);
       const summaryText =
         item.summary && item.summary.length > 0

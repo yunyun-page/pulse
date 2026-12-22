@@ -1,0 +1,107 @@
+import type { PollStatus } from "@/hooks/useFeedPolling";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
+import type { Track } from "@/lib/types";
+import type { LiveStatusPoliteness } from "@/components/ui";
+
+export interface FeedResultsAnnouncementInput {
+  filteredCount: number;
+  activeTrack: Track;
+  /** Total items in the active track before filtering. */
+  activeTrackTotal: number;
+  searchQuery: string;
+  dict: Dictionary;
+}
+
+/**
+ * Formats a concise, localized screen-reader status announcement for feed
+ * filter and search results.
+ */
+export function formatFeedResultsAnnouncement({
+  filteredCount,
+  activeTrack,
+  activeTrackTotal,
+  searchQuery,
+  dict,
+}: FeedResultsAnnouncementInput): string {
+  const trimmedQuery = searchQuery.trim();
+
+  if (filteredCount === 0) {
+    if (trimmedQuery) {
+      return dict.empty.noResultsFor(trimmedQuery);
+    }
+    if (activeTrackTotal === 0) {
+      return activeTrack === "official"
+        ? dict.empty.noOfficialYet
+        : dict.empty.noSignalsYet;
+    }
+    return dict.empty.noMatch;
+  }
+
+  if (trimmedQuery) {
+    return dict.status.searchResultsCount(filteredCount, trimmedQuery);
+  }
+
+  return dict.status.resultsCount(filteredCount);
+}
+
+export interface PollStatusAnnouncementResult {
+  nextHadPollError: boolean;
+  announcement: {
+    politeness: LiveStatusPoliteness;
+    message: string;
+  } | null;
+  clearAssertive: boolean;
+}
+
+/**
+ * Resolves screen-reader announcements for background polling status transitions.
+ *
+ * - Routine `fresh -> refreshing -> fresh` cycles stay silent.
+ * - Entering `error` for the first time announces the localized failure assertively.
+ * - Recovering from `error` (through `refreshing`) back to `fresh` clears the alert
+ *   and announces recovery once politely.
+ */
+export function resolvePollStatusAnnouncement({
+  pollStatus,
+  hadPollError,
+  dict,
+}: {
+  pollStatus: PollStatus;
+  hadPollError: boolean;
+  dict: Dictionary;
+}): PollStatusAnnouncementResult {
+  if (pollStatus === "error") {
+    if (!hadPollError) {
+      return {
+        nextHadPollError: true,
+        announcement: {
+          politeness: "assertive",
+          message: dict.header.refreshFailed,
+        },
+        clearAssertive: false,
+      };
+    }
+    return {
+      nextHadPollError: true,
+      announcement: null,
+      clearAssertive: false,
+    };
+  }
+
+  if (pollStatus === "fresh" && hadPollError) {
+    return {
+      nextHadPollError: false,
+      announcement: {
+        politeness: "polite",
+        message: dict.status.refreshRecovered,
+      },
+      clearAssertive: true,
+    };
+  }
+
+  return {
+    nextHadPollError: hadPollError,
+    announcement: null,
+    clearAssertive: false,
+  };
+}

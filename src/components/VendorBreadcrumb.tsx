@@ -45,7 +45,7 @@ export function VendorBreadcrumb({
       </div>
       <Link
         href={parentPath}
-        className="inline-flex min-h-10 items-center rounded-md bg-surface-subtle px-3 text-xs font-semibold text-ink ring-1 ring-line transition-colors hover:bg-line/50 sm:min-h-8"
+        className="inline-flex min-h-10 items-center rounded-md bg-surface-subtle px-3 text-xs font-semibold text-ink ring-1 ring-line-control transition-colors hover:bg-line/50 sm:min-h-8"
       >
         {dict.breadcrumb.viewAll(parentLabel)}
       </Link>

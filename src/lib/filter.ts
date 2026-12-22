@@ -1,11 +1,13 @@
 import type {
   Audience,
+  ClientUpdateItem,
   CredibilityLevel,
   Importance,
   RumorType,
   Track,
-  UpdateItem,
 } from "./types";
+
+type FilterableUpdateItem = ClientUpdateItem & { sourceId?: string };
 
 /**
  * Single source of truth for feed filtering.
@@ -72,7 +74,7 @@ export function isImportanceFilter(value: string): value is ImportanceFilter {
  * Build the lowercase haystack used by the search box. Kept in one place so the
  * API and the client return identical results for the same query.
  */
-export function buildSearchHaystack(item: UpdateItem): string {
+export function buildSearchHaystack(item: ClientUpdateItem): string {
   const ko = item.translations?.ko;
   return [
     item.title,
@@ -99,13 +101,13 @@ export function buildSearchHaystack(item: UpdateItem): string {
     .toLowerCase();
 }
 
-export function matchesSearchQuery(item: UpdateItem, query: string): boolean {
+export function matchesSearchQuery(item: ClientUpdateItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return buildSearchHaystack(item).includes(q);
 }
 
-function matchesCredibility(item: UpdateItem, filter: CredibilityFilter): boolean {
+function matchesCredibility(item: ClientUpdateItem, filter: CredibilityFilter): boolean {
   const cred = item.rumor?.credibility ?? "unverified";
   switch (filter) {
     case "all":
@@ -122,10 +124,10 @@ function matchesCredibility(item: UpdateItem, filter: CredibilityFilter): boolea
 /**
  * Apply every supported filter in a single pass.
  */
-export function filterUpdates(
-  items: readonly UpdateItem[],
+export function filterUpdates<T extends FilterableUpdateItem>(
+  items: readonly T[],
   filters: FeedFilters = {}
-): UpdateItem[] {
+): T[] {
   const {
     track = "all",
     audience = "all",

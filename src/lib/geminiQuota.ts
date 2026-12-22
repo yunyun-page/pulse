@@ -120,7 +120,7 @@ export function createMemoryGeminiQuotaStore(): GeminiQuotaStore {
   };
 }
 
-interface KvNamespaceLike {
+export interface KvNamespaceLike {
   get(key: string, type: "json"): Promise<unknown>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
@@ -142,18 +142,41 @@ function dailyTtlSeconds(nowMs: number): number {
 }
 
 export function createKvGeminiQuotaStore(
-  memoryFallback: GeminiQuotaStore = createMemoryGeminiQuotaStore()
+  memoryFallback: GeminiQuotaStore = createMemoryGeminiQuotaStore(),
+  kvOverride?: KvNamespaceLike | null
 ): GeminiQuotaStore {
   const dailyKey = (model: string, nowMs: number) =>
     `gemini:quota:${getPacificDateKey(nowMs)}:${model}`;
   const disabledKey = (model: string) => `gemini:disabled:${model}`;
+  const dailyCache = new Map<string, KvDailyState>();
+  const pendingWrites = new Map<string, Promise<void>>();
+
+  async function resolveKv(): Promise<KvNamespaceLike | null> {
+    if (kvOverride !== undefined) return kvOverride;
+    return getKvBinding();
+  }
+
+  function enqueueWrite(key: string, task: () => Promise<void>): Promise<void> {
+    const prev = pendingWrites.get(key) ?? Promise.resolve();
+    const next = prev.then(task, task);
+    const cleanup: Promise<void> = next.finally(() => {
+      if (pendingWrites.get(key) === cleanup) {
+        pendingWrites.delete(key);
+      }
+    });
+    pendingWrites.set(key, cleanup);
+    return next;
+  }
 
   async function readDaily(kv: KvNamespaceLike, model: string, nowMs: number): Promise<KvDailyState> {
-    const raw = (await kv.get(dailyKey(model, nowMs), "json")) as Partial<KvDailyState> | null;
-    return {
+    const key = dailyKey(model, nowMs);
+    const raw = (await kv.get(key, "json")) as Partial<KvDailyState> | null;
+    const state: KvDailyState = {
       count: typeof raw?.count === "number" ? raw.count : 0,
       exhaustedUntilMs: typeof raw?.exhaustedUntilMs === "number" ? raw.exhaustedUntilMs : 0,
     };
+    dailyCache.set(key, state);
+    return state;
   }
 
   async function writeDaily(
@@ -170,7 +193,7 @@ export function createKvGeminiQuotaStore(
   return {
     async get(model, nowMs) {
       try {
-        const kv = await getKvBinding();
+        const kv = await resolveKv();
         if (!kv) return memoryFallback.get(model, nowMs);
         const [daily, disabledRaw] = await Promise.all([
           readDaily(kv, model, nowMs),
@@ -187,30 +210,44 @@ export function createKvGeminiQuotaStore(
       }
     },
     async recordAttempt(model, nowMs) {
-      try {
-        const kv = await getKvBinding();
-        if (!kv) return memoryFallback.recordAttempt(model, nowMs);
-        const daily = await readDaily(kv, model, nowMs);
-        daily.count++;
-        await writeDaily(kv, model, nowMs, daily);
-      } catch {
-        await memoryFallback.recordAttempt(model, nowMs).catch(() => {});
-      }
+      const key = dailyKey(model, nowMs);
+      return enqueueWrite(key, async () => {
+        try {
+          const kv = await resolveKv();
+          if (!kv) return memoryFallback.recordAttempt(model, nowMs);
+          const daily = dailyCache.get(key) ?? (await readDaily(kv, model, nowMs));
+          const next: KvDailyState = {
+            count: daily.count + 1,
+            exhaustedUntilMs: daily.exhaustedUntilMs,
+          };
+          dailyCache.set(key, next);
+          await writeDaily(kv, model, nowMs, next);
+        } catch {
+          await memoryFallback.recordAttempt(model, nowMs).catch(() => {});
+        }
+      });
     },
     async markExhausted(model, untilMs, nowMs) {
-      try {
-        const kv = await getKvBinding();
-        if (!kv) return memoryFallback.markExhausted(model, untilMs, nowMs);
-        const daily = await readDaily(kv, model, nowMs);
-        daily.exhaustedUntilMs = Math.max(daily.exhaustedUntilMs, untilMs);
-        await writeDaily(kv, model, nowMs, daily);
-      } catch {
-        await memoryFallback.markExhausted(model, untilMs, nowMs).catch(() => {});
-      }
+      const key = dailyKey(model, nowMs);
+      return enqueueWrite(key, async () => {
+        try {
+          const kv = await resolveKv();
+          if (!kv) return memoryFallback.markExhausted(model, untilMs, nowMs);
+          const daily = dailyCache.get(key) ?? (await readDaily(kv, model, nowMs));
+          const next: KvDailyState = {
+            count: daily.count,
+            exhaustedUntilMs: Math.max(daily.exhaustedUntilMs, untilMs),
+          };
+          dailyCache.set(key, next);
+          await writeDaily(kv, model, nowMs, next);
+        } catch {
+          await memoryFallback.markExhausted(model, untilMs, nowMs).catch(() => {});
+        }
+      });
     },
     async markDisabled(model, untilMs, nowMs) {
       try {
-        const kv = await getKvBinding();
+        const kv = await resolveKv();
         if (!kv) return memoryFallback.markDisabled(model, untilMs, nowMs);
         await kv.put(disabledKey(model), JSON.stringify({ disabledUntilMs: untilMs }), {
           expirationTtl: Math.max(60, Math.ceil((untilMs - nowMs) / 1000)),

@@ -31,6 +31,8 @@ next-env.d.ts
 # local runtime data
 /data/store.json
 /data/store-hardware.json
+/data/snapshots.json
+/data/snapshots-hardware.json
 /dist/
 .vinext/
 .wrangler/
