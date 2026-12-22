@@ -2,6 +2,7 @@ import type { Dictionary } from "./en";
 
 export const ko: Dictionary = {
   aria: {
+    yunyunHub: "윤윤 서비스 허브로 이동",
     feedDomain: "피드 분야",
     themeMode: "테마 모드",
     feedTracks: "피드 트랙",

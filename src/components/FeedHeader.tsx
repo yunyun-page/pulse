@@ -106,7 +106,7 @@ export function FeedHeader({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <div className="brand-lockup flex shrink-0 items-center gap-2 sm:gap-3">
-              <YunyunHubLink responsive />
+              <YunyunHubLink label={dict.aria.yunyunHub} responsive />
               <span
                 aria-hidden="true"
                 className="h-4 w-px shrink-0 bg-line-strong sm:h-[18px]"
@@ -167,6 +167,8 @@ export function FeedHeader({
             >
               <Link
                 href={localizedHref("en")}
+                lang="en"
+                hrefLang="en"
                 onClick={() => rememberLocale("en")}
                 aria-current={locale === "en" ? "page" : undefined}
                 className={segmentClass(locale === "en", "accent", true)}
@@ -175,6 +177,8 @@ export function FeedHeader({
               </Link>
               <Link
                 href={localizedHref("ko")}
+                lang="ko"
+                hrefLang="ko"
                 onClick={() => rememberLocale("ko")}
                 aria-current={locale === "ko" ? "page" : undefined}
                 className={segmentClass(locale === "ko", "accent", true)}
