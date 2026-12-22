@@ -84,7 +84,7 @@ export function FeedCommandBar({
             <span>{dict.filter.officialTab}</span>
             <span
               translate="no"
-              className="hidden font-mono text-[11px] opacity-90 tabular-nums min-[480px]:inline-flex"
+              className="hidden font-mono text-[11px] tabular-nums min-[480px]:inline-flex"
             >
               {officialCount}
             </span>

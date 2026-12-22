@@ -11,7 +11,7 @@
 /*
  * Matcha signature palette:
  *   #F2F4E8 soft matcha paper background   #FBFCF5 rice-milk surface
- *   #4F7A2E ceremonial matcha primary      #D98E3B warm amber accent
+ *   #436A26 ceremonial matcha primary      #D98E3B warm amber accent
  *   #1B2414 deep moss ink
  * Light surfaces stay airy matcha-cream; primary green carries official
  * states and amber carries signals, while #1B2414 serves as both light-mode
@@ -20,7 +20,7 @@
 :root {
   --mt-background: #f2f4e8;
   --mt-surface: #fbfcf5;
-  --mt-primary: #4f7a2e;
+  --mt-primary: #436a26;
   --mt-accent: #d98e3b;
   --mt-text: #1b2414;
 
@@ -31,7 +31,7 @@
   --mt-line-strong: #adb99a;
   --mt-ink-muted: #45523a;
   --mt-ink-subtle: #57654a;
-  --mt-primary-strong: #3d6222;
+  --mt-primary-strong: #34541d;
   --mt-primary-deep: #2f5a21;
   --mt-amber-deep: #8a4f14;
   --mt-clay: #a13a2b;

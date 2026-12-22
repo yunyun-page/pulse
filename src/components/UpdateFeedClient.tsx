@@ -500,7 +500,7 @@ export function UpdateFeedClient({
                   }
                 >
                   <span>{dict.loadMore}</span>
-                  <span translate="no" className="font-mono opacity-90 tabular-nums">
+                  <span translate="no" className="font-mono tabular-nums">
                     ({visibleUpdates.length} / {filteredUpdates.length})
                   </span>
                 </Button>
