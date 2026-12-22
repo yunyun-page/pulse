@@ -93,7 +93,7 @@ interface RelativeTimeContextValue {
   locale: Locale;
 }
 
-const RelativeTimeContext = createContext<RelativeTimeContextValue | null>(null);
+export const RelativeTimeContext = createContext<RelativeTimeContextValue | null>(null);
 
 /**
  * Single shared 30s ticker for every RelativeTime on the page. Wrap the feed
@@ -112,8 +112,9 @@ export function RelativeTimeProvider({
     const timer = window.setInterval(() => setNowMs(Date.now()), RELATIVE_TICK_MS);
     return () => window.clearInterval(timer);
   }, []);
+  const value = useMemo(() => ({ nowMs, locale }), [nowMs, locale]);
   return (
-    <RelativeTimeContext.Provider value={{ nowMs, locale }}>
+    <RelativeTimeContext.Provider value={value}>
       {children}
     </RelativeTimeContext.Provider>
   );
