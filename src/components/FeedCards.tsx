@@ -10,6 +10,7 @@ import {
 import { RelativeTime } from "./FeedTime";
 import { isGenericDevImpact } from "@/lib/devimpact";
 import { isPrereleaseItem } from "@/lib/prerelease";
+import { sanitizeHttpUrl } from "@/lib/url";
 import { Badge, cn } from "./ui";
 import type {
   CredibilityLevel,
@@ -101,6 +102,7 @@ export const RumorCard = memo(function RumorCard({
   const cred = CREDIBILITY[rumor.credibility];
   const CredIcon = cred.icon;
   const corroborations = item.corroboratingSources ?? [];
+  const safeItemUrl = sanitizeHttpUrl(item.url);
 
   return (
     <article className={cn(CARD_CLASS, "border-l-[3px] border-l-signal")}>
@@ -197,23 +199,38 @@ export const RumorCard = memo(function RumorCard({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {corroborations.length > 1 ? (
-            corroborations.map((src) => (
-              <a
-                key={`${src.sourceId}:${src.url}`}
-                href={src.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                translate="no"
-                title={src.title}
-                className={CORROBORATION_LINK}
-              >
-                <span>{src.sourceName}</span>
-                <ExternalLink aria-hidden="true" className="h-3 w-3" />
-              </a>
-            ))
-          ) : (
+            corroborations.map((src) => {
+              const safeHref = sanitizeHttpUrl(src.url);
+              if (!safeHref) {
+                return (
+                  <span
+                    key={`${src.sourceId}:${src.url}`}
+                    translate="no"
+                    title={src.title}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-subtle sm:min-h-8"
+                  >
+                    <span>{src.sourceName}</span>
+                  </span>
+                );
+              }
+              return (
+                <a
+                  key={`${src.sourceId}:${src.url}`}
+                  href={safeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  translate="no"
+                  title={src.title}
+                  className={CORROBORATION_LINK}
+                >
+                  <span>{src.sourceName}</span>
+                  <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                </a>
+              );
+            })
+          ) : safeItemUrl ? (
             <a
-              href={item.url}
+              href={safeItemUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-8"
@@ -221,7 +238,7 @@ export const RumorCard = memo(function RumorCard({
               <span>{dict.cards.readSource}</span>
               <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             </a>
-          )}
+          ) : null}
         </div>
       </div>
     </article>
@@ -235,6 +252,8 @@ export const OfficialCard = memo(function OfficialCard({
   item: UpdateItem;
   dict: Dictionary;
 }) {
+  const safeItemUrl = sanitizeHttpUrl(item.url);
+
   return (
     <article className={cn(CARD_CLASS, "border-l-[3px] border-l-accent")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -281,15 +300,17 @@ export const OfficialCard = memo(function OfficialCard({
           ) : null}
         </div>
 
-        <a
-          href={item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={SOURCE_LINK}
-        >
-          <span>{dict.cards.readSource}</span>
-          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-        </a>
+        {safeItemUrl ? (
+          <a
+            href={safeItemUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={SOURCE_LINK}
+          >
+            <span>{dict.cards.readSource}</span>
+            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          </a>
+        ) : null}
       </div>
     </article>
   );

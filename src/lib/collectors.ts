@@ -1,5 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
+import { sanitizeHttpUrl } from "./url";
 import type { RawCandidate, SourceConfig, SourceSnapshot } from "./types";
 
 const REQUEST_HEADERS = {
@@ -48,21 +49,30 @@ function extractXmlText(val: unknown): string {
 function extractAtomLink(linkField: unknown, fallbackUrl: string): string {
   const links = asArray(linkField);
   for (const link of links) {
-    if (typeof link === "string" && link.startsWith("http")) return link;
+    if (typeof link === "string") {
+      const safe = sanitizeHttpUrl(link);
+      if (safe) return safe;
+    }
     if (link && typeof link === "object") {
       const obj = link as Record<string, unknown>;
       const rel = obj["@_rel"];
       const href = obj["@_href"];
       if (typeof href === "string" && (!rel || rel === "alternate")) {
-        return href;
+        const safe = sanitizeHttpUrl(href);
+        if (safe) return safe;
       }
     }
   }
-  const firstObj = links.find((l) => l && typeof l === "object") as Record<string, unknown> | undefined;
-  if (firstObj && typeof firstObj["@_href"] === "string") {
-    return firstObj["@_href"];
+  for (const link of links) {
+    if (link && typeof link === "object") {
+      const href = (link as Record<string, unknown>)["@_href"];
+      if (typeof href === "string") {
+        const safe = sanitizeHttpUrl(href);
+        if (safe) return safe;
+      }
+    }
   }
-  return fallbackUrl;
+  return sanitizeHttpUrl(fallbackUrl);
 }
 
 export interface ConditionalValidators {
@@ -190,7 +200,7 @@ export function parseRssOrAtomFeed(
       const title = normalizeFeedTitle(extractXmlText(item.title), stripHtmlFn);
       if (!title) continue;
 
-      const link = extractXmlText(item.link) || source.url;
+      const link = sanitizeHttpUrl(extractXmlText(item.link), source.url);
       const guid = extractXmlText(item.guid) || link || title;
       const rawBody =
         extractXmlText(item["content:encoded"]) ||
@@ -437,9 +447,7 @@ async function collectHtmlChangelog(
     if (!title) continue;
 
     const rawHref = hrefMatch?.[1] ?? "/changelog";
-    const resolvedUrl = rawHref.startsWith("http")
-      ? rawHref
-      : new URL(rawHref, source.url).toString();
+    const resolvedUrl = sanitizeHttpUrl(rawHref, source.url, source.url);
 
     if (seenUrls.has(resolvedUrl + title)) continue;
     seenUrls.add(resolvedUrl + title);
@@ -462,7 +470,7 @@ async function collectHtmlChangelog(
       const relHref = match[1];
       const anchorText = compactWhitespace(stripHtml(match[2]));
       if (!anchorText || anchorText.length < 4) continue;
-      const resolvedUrl = new URL(relHref, source.url).toString();
+      const resolvedUrl = sanitizeHttpUrl(relHref, source.url, source.url);
       if (seenUrls.has(resolvedUrl)) continue;
       seenUrls.add(resolvedUrl);
 
@@ -485,7 +493,7 @@ async function collectHtmlChangelog(
       candidates.push({
         externalId: `${source.id}:${pageHash.slice(0, 16)}`,
         title: `${source.name} page change detected`,
-        url: source.url,
+        url: sanitizeHttpUrl(source.url),
         publishedAt: nowIso,
         rawText: plain.slice(0, 1500),
         contentHash: pageHash,
@@ -554,7 +562,7 @@ async function collectHnAlgolia(
     const id = String(hit.objectID ?? sha256(hit.title ?? nowIso).slice(0, 12));
     const title = compactWhitespace(hit.title ?? "Untitled HN Story");
     const hnUrl = `https://news.ycombinator.com/item?id=${id}`;
-    const targetUrl = hit.url && hit.url.startsWith("http") ? hit.url : hnUrl;
+    const targetUrl = sanitizeHttpUrl(hit.url, hnUrl);
     const body = stripHtml(hit.story_text ?? "").slice(0, 1500);
     const rawText = [
       `Engagement: ${hit.points ?? 0} points, ${hit.num_comments ?? 0} comments on Hacker News`,
