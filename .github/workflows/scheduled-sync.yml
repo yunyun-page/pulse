@@ -70,6 +70,20 @@ jobs:
             [ "$domain" = "auto" ] && domain="$auto_domain"
             [ "$track" = "auto" ] && track="$auto_track"
           fi
+          case "$domain" in
+            ai|hardware) ;;
+            *)
+              printf 'Invalid domain: %s\n' "$domain" >&2
+              exit 1
+              ;;
+          esac
+          case "$track" in
+            official|rumor|all) ;;
+            *)
+              printf 'Invalid track: %s\n' "$track" >&2
+              exit 1
+              ;;
+          esac
           echo "domain=$domain" >> "$GITHUB_OUTPUT"
           echo "track=$track" >> "$GITHUB_OUTPUT"
           echo "Sync target: domain=$domain track=$track"
@@ -81,4 +95,6 @@ jobs:
           CLOUDFLARE_KV_NAMESPACE_ID: ${{ vars.CLOUDFLARE_KV_NAMESPACE_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: npm run sync -- --domain="${{ steps.target.outputs.domain }}" --track="${{ steps.target.outputs.track }}"
+          SYNC_DOMAIN: ${{ steps.target.outputs.domain }}
+          SYNC_TRACK: ${{ steps.target.outputs.track }}
+        run: npm run sync -- --domain="$SYNC_DOMAIN" --track="$SYNC_TRACK"
