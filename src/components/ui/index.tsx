@@ -231,3 +231,41 @@ export function SectionLabel({
     </p>
   );
 }
+
+export type LiveStatusPoliteness = "polite" | "assertive";
+
+export interface LiveStatusRegionProps
+  extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "role" | "aria-live" | "aria-atomic"> {
+  /** Status message announced by assistive technologies; empty string stays silent. */
+  message: string;
+  /**
+   * Politeness level for assistive technology announcements:
+   * - `"polite"` renders `role="status"` + `aria-live="polite"` + `aria-atomic="true"` (WCAG ARIA22).
+   * - `"assertive"` renders `role="alert"` + `aria-live="assertive"` + `aria-atomic="true"` (WCAG ARIA19).
+   */
+  politeness?: LiveStatusPoliteness;
+}
+
+/**
+ * Persistently mounted, visually hidden ARIA live region for announcing dynamic
+ * status updates without moving keyboard focus (WCAG 2.2 SC 4.1.3).
+ */
+export function LiveStatusRegion({
+  message,
+  politeness = "polite",
+  className,
+  ...props
+}: LiveStatusRegionProps) {
+  const isAssertive = politeness === "assertive";
+  return (
+    <div
+      role={isAssertive ? "alert" : "status"}
+      aria-live={politeness}
+      aria-atomic="true"
+      className={cn("sr-only", className)}
+      {...props}
+    >
+      {message}
+    </div>
+  );
+}
