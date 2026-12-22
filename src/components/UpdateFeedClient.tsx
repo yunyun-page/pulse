@@ -239,12 +239,13 @@ export function UpdateFeedClient({
   // Keep the search input responsive: filter with the deferred query, and
   // reuse a haystack index built once per data change instead of per keystroke.
   const deferredSearchQuery = useDeferredValue(searchQuery);
+  const hasSearchQuery = deferredSearchQuery.trim().length > 0;
   const searchIndex = useMemo(() => {
-    if (!deferredSearchQuery.trim()) return undefined;
+    if (!hasSearchQuery) return undefined;
     const index = new Map<string, string>();
     for (const item of updates) index.set(item.id, buildSearchHaystack(item));
     return index;
-  }, [updates, deferredSearchQuery]);
+  }, [updates, hasSearchQuery]);
 
   const filteredUpdates = useMemo(() => {
     const base = activeTrack === "official" ? visibleOfficialItems : rumorItems;
