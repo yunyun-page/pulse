@@ -82,7 +82,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = (await headers()).get("x-locale") === "ko" ? "ko" : "en";
+  const requestHeaders = await headers();
+  const locale = requestHeaders.get("x-locale") === "ko" ? "ko" : "en";
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
   return (
     <html
       lang={locale}
@@ -104,7 +106,10 @@ export default async function RootLayout({
           title="Pulse · Compute RSS Feed"
           href="/compute/rss.xml"
         />
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
       </head>
       <body className="min-h-screen bg-canvas font-sans text-ink antialiased selection:bg-tone-info-bg selection:text-tone-info-fg">
         {children}
