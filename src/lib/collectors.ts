@@ -155,10 +155,6 @@ async function collectRssOrAtom(
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
   const candidates = filteredItems.slice(0, limit);
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
 
   return {
     candidates,
@@ -168,7 +164,7 @@ async function collectRssOrAtom(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
     },
   };
 }
@@ -331,11 +327,6 @@ async function collectHtmlChangelog(
     }
   }
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: candidates.length,
@@ -344,7 +335,7 @@ async function collectHtmlChangelog(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
     },
   };
 }
@@ -405,11 +396,6 @@ async function collectHnAlgolia(
     };
   });
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: aiHits.length,
@@ -418,7 +404,7 @@ async function collectHnAlgolia(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
     },
   };
 }
@@ -476,11 +462,6 @@ async function collectHfDailyPapers(
     });
   }
 
-  const seenSet = new Set(prevSnapshot?.seenIds ?? []);
-  for (const c of candidates) {
-    seenSet.add(c.externalId);
-  }
-
   return {
     candidates,
     fetchedCount: list.length,
@@ -489,7 +470,7 @@ async function collectHfDailyPapers(
       lastCheckedAt: nowIso,
       lastSuccessAt: nowIso,
       lastHash: sha256(candidates.map((c) => c.contentHash).join("|")),
-      seenIds: Array.from(seenSet).slice(-500),
+      seenIds: [],
     },
   };
 }
