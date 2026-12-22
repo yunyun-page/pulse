@@ -66,7 +66,7 @@ type ButtonDensity = "default" | "compact";
 
 const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-strong",
-  secondary: "bg-surface text-ink ring-1 ring-line-strong/80 hover:bg-surface-subtle",
+  secondary: "bg-surface text-ink ring-1 ring-line-control hover:bg-surface-subtle hover:ring-ink-subtle",
   ghost: "text-ink-muted hover:bg-surface-subtle hover:text-ink",
   accent: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-ring hover:bg-accent/20",
   signal: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-ring hover:bg-signal/20",
@@ -154,7 +154,7 @@ export function chipClasses(
       ? tone === "accent"
         ? "bg-accent text-on-accent ring-1 ring-accent"
         : "bg-signal text-on-signal ring-1 ring-signal"
-      : "bg-surface text-ink-muted ring-1 ring-line hover:text-ink hover:ring-line-strong"
+      : "bg-surface text-ink-muted ring-1 ring-line-control hover:text-ink hover:ring-ink-subtle"
   );
 }
 
@@ -196,7 +196,7 @@ export function SearchField({
         className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
       />
       <input
-        className="h-11 w-full rounded-md border border-line-strong/70 bg-canvas pl-9 pr-11 text-xs text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-accent sm:h-9"
+        className="h-11 w-full rounded-md border border-line-control bg-canvas pl-9 pr-11 text-xs text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-accent sm:h-9"
         {...props}
         value={value}
       />
