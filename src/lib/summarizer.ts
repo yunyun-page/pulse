@@ -80,6 +80,7 @@ export const GEMINI_DAILY_QUOTA_BUFFER_MS = 60_000;
 export const GEMINI_MAX_BURST_ATTEMPTS = 3;
 
 export const RUMOR_BATCH_SIZE = 10;
+export const DEFAULT_LLM_BATCH_CONCURRENCY = 3;
 export const MAX_BATCH_INPUT_CHARS = 24_000;
 export const OPENROUTER_MIN_REQUEST_INTERVAL_MS = 3_200;
 export const OPENROUTER_MAX_RPM = 18;
@@ -1006,6 +1007,7 @@ class OpenRouterRateLimiter {
   private readonly timestamps: number[] = [];
   private totalRequests = 0;
   private blockedUntilMs = 0;
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(options: OpenRouterRuntimeOptions = {}) {
     this.minIntervalMs = options.minRequestIntervalMs ?? OPENROUTER_MIN_REQUEST_INTERVAL_MS;
@@ -1047,10 +1049,20 @@ class OpenRouterRateLimiter {
     this.blockedUntilMs = Math.max(this.blockedUntilMs, now + clamped);
   }
 
-  async acquire(): Promise<boolean> {
+  acquire(): Promise<boolean> {
+    const next = this.queue.then(() => this.acquireSerialized());
+    this.queue = next.then(
+      () => {},
+      () => {}
+    );
+    return next;
+  }
+
+  private async acquireSerialized(): Promise<boolean> {
     if (!this.canSpend()) return false;
 
     while (true) {
+      if (!this.canSpend()) return false;
       const now = this.nowFn();
       const windowCutoff = now - 60_000;
       while (this.timestamps.length > 0 && this.timestamps[0] <= windowCutoff) {
@@ -1083,6 +1095,7 @@ class OpenRouterRateLimiter {
       await this.sleepFn(waitMs);
       // If a custom clock (e.g., unit test) did not advance time, avoid spinning forever.
       if (this.nowFn() <= now) {
+        if (!this.canSpend()) return false;
         this.blockedUntilMs = 0;
         this.timestamps.push(this.nowFn());
         this.totalRequests++;
@@ -1657,6 +1670,7 @@ class GeminiRateLimiter {
   private readonly nowFn: () => number;
   private readonly lastStartByModel = new Map<string, number>();
   private readonly blockedUntilByModel = new Map<string, number>();
+  private readonly queueByModel = new Map<string, Promise<void>>();
 
   constructor(
     sleepFn: (ms: number) => Promise<void>,
@@ -1676,7 +1690,21 @@ class GeminiRateLimiter {
     this.blockedUntilByModel.set(model, Math.max(current, this.nowFn() + clamped));
   }
 
-  async acquire(model: string): Promise<void> {
+  acquire(model: string): Promise<void> {
+    const prev = this.queueByModel.get(model) ?? Promise.resolve();
+    const next = prev.then(() => this.acquireSerialized(model));
+    const tail: Promise<void> = next
+      .catch(() => {})
+      .finally(() => {
+        if (this.queueByModel.get(model) === tail) {
+          this.queueByModel.delete(model);
+        }
+      });
+    this.queueByModel.set(model, tail);
+    return next;
+  }
+
+  private async acquireSerialized(model: string): Promise<void> {
     while (true) {
       const now = this.nowFn();
       let waitMs = 0;
@@ -1706,6 +1734,7 @@ interface GeminiRunState {
   limiter: GeminiRateLimiter;
   quotaStore: GeminiQuotaStore;
   quotaCache: Map<string, GeminiQuotaState | null>;
+  inFlightQuotaLoads: Map<string, Promise<GeminiQuotaState | null>>;
   pendingQuotaWrites: Set<Promise<void>>;
   degradedModels: Set<string>;
   exhaustedModels: Set<string>;
@@ -1720,6 +1749,7 @@ function createGeminiRunState(runtimeOptions: OpenRouterRuntimeOptions): GeminiR
     limiter: new GeminiRateLimiter(sleepFn, nowFn),
     quotaStore: runtimeOptions.geminiQuotaStore ?? getDefaultGeminiQuotaStore(),
     quotaCache: new Map(),
+    inFlightQuotaLoads: new Map(),
     pendingQuotaWrites: new Set(),
     degradedModels: new Set(),
     exhaustedModels: new Set(),
@@ -1736,14 +1766,31 @@ async function loadGeminiQuotaState(
   if (runState.quotaCache.has(model)) {
     return runState.quotaCache.get(model) ?? null;
   }
-  try {
-    const state = await runState.quotaStore.get(model, nowMs);
-    runState.quotaCache.set(model, state);
-    return state;
-  } catch {
-    // Do not cache null on transient KV errors so later checks can retry.
-    return null;
+  const existing = runState.inFlightQuotaLoads.get(model);
+  if (existing) {
+    return existing;
   }
+  const loadPromise: Promise<GeminiQuotaState | null> = Promise.resolve()
+    .then(() => runState.quotaStore.get(model, nowMs))
+    .then(
+      (state) => {
+        if (!runState.quotaCache.has(model)) {
+          runState.quotaCache.set(model, state);
+        }
+        return runState.quotaCache.get(model) ?? state;
+      },
+      () => {
+        // Do not cache null on transient KV errors so later checks can retry.
+        return null;
+      }
+    )
+    .finally(() => {
+      if (runState.inFlightQuotaLoads.get(model) === loadPromise) {
+        runState.inFlightQuotaLoads.delete(model);
+      }
+    });
+  runState.inFlightQuotaLoads.set(model, loadPromise);
+  return loadPromise;
 }
 
 async function isGeminiModelAvailable(
@@ -2076,38 +2123,59 @@ export async function callLlmJsonBatch<T>(params: {
     hasSucceededOnce: false,
   };
 
+  const chunkResults: Array<{ items: T[]; resolvedModel: string } | null> = new Array(
+    params.inputJsons.length
+  ).fill(null);
+  let nextIndex = 0;
+
+  const runWorker = async () => {
+    while (true) {
+      const idx = nextIndex++;
+      if (idx >= params.inputJsons.length) return;
+      const inputJson = params.inputJsons[idx];
+      try {
+        const result =
+          provider === "openrouter"
+            ? await callOpenRouterWithFallback<T>({
+                apiKey,
+                fallbackModels,
+                systemInstruction: params.systemInstruction,
+                responseSchema: params.schema,
+                schemaName: params.schemaName,
+                inputJson,
+                batchSize: params.batchSize ?? RUMOR_BATCH_SIZE,
+                runState,
+                runtimeOptions,
+              })
+            : await callGeminiWithFallback<T>({
+                client: geminiClient!,
+                models: fallbackModels,
+                systemInstruction: params.systemInstruction,
+                responseSchema: params.schema,
+                inputJson,
+                batchSize: params.batchSize ?? RUMOR_BATCH_SIZE,
+                runState: geminiRunState!,
+                runtimeOptions,
+              });
+        chunkResults[idx] = {
+          items: result.items as T[],
+          resolvedModel: result.resolvedModel || configuredModel,
+        };
+      } catch (err) {
+        console.warn(`[llm json batch] chunk failed, keeping partial results:`, err);
+      }
+    }
+  };
+
+  const workerCount = Math.min(DEFAULT_LLM_BATCH_CONCURRENCY, params.inputJsons.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+
   const items: T[] = [];
   let modelUsed: string | null = null;
-  for (const inputJson of params.inputJsons) {
-    try {
-      const result =
-        provider === "openrouter"
-          ? await callOpenRouterWithFallback<T>({
-              apiKey,
-              fallbackModels,
-              systemInstruction: params.systemInstruction,
-              responseSchema: params.schema,
-              schemaName: params.schemaName,
-              inputJson,
-              batchSize: params.batchSize ?? RUMOR_BATCH_SIZE,
-              runState,
-              runtimeOptions,
-            })
-          : await callGeminiWithFallback<T>({
-              client: geminiClient!,
-              models: fallbackModels,
-              systemInstruction: params.systemInstruction,
-              responseSchema: params.schema,
-              inputJson,
-              batchSize: params.batchSize ?? RUMOR_BATCH_SIZE,
-              runState: geminiRunState!,
-              runtimeOptions,
-            });
-      items.push(...(result.items as T[]));
-      modelUsed = result.resolvedModel || configuredModel;
-    } catch (err) {
-      console.warn(`[llm json batch] chunk failed, keeping partial results:`, err);
-    }
+  for (const chunkResult of chunkResults) {
+    if (!chunkResult) continue;
+    items.push(...chunkResult.items);
+    modelUsed = chunkResult.resolvedModel;
   }
   return { items, modelUsed };
 }
