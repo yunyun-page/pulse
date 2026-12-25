@@ -5,6 +5,8 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import React, { type ReactElement } from "react";
 import { FeedPageShell } from "./FeedPageShell";
+import { UpdateFeedClientEn } from "./UpdateFeedClientEn";
+import { UpdateFeedClientKo } from "./UpdateFeedClientKo";
 import { DEFAULT_PAGE_SIZE } from "@/lib/feedQuery";
 import type { StoreData, UpdateItem } from "@/lib/types";
 
@@ -166,6 +168,30 @@ describe("FeedPageShell SSR slicing regression", () => {
           (item) => item.track === "rumor" && item.rumor?.credibility === "high"
         )
       );
+    });
+  });
+
+  test("selects UpdateFeedClientEn for English routes and UpdateFeedClientKo for Korean routes", async () => {
+    await with250ItemStore(async () => {
+      const enElement = (await FeedPageShell({
+        domain: "ai",
+        locale: "en",
+        clientKey: "ai-en",
+        title: "Pulse · AI",
+        description: "AI releases",
+        path: "/ai",
+      })) as ReactElement<{ children: ReactElement[] }>;
+      const koElement = (await FeedPageShell({
+        domain: "ai",
+        locale: "ko",
+        clientKey: "ai-ko",
+        title: "Pulse · AI",
+        description: "AI releases",
+        path: "/ko/ai",
+      })) as ReactElement<{ children: ReactElement[] }>;
+
+      assert.equal(enElement.props.children[1].type, UpdateFeedClientEn);
+      assert.equal(koElement.props.children[1].type, UpdateFeedClientKo);
     });
   });
 });

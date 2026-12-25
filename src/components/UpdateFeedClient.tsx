@@ -38,7 +38,7 @@ const SourcesModal = dynamic(
   { ssr: false }
 );
 import type { Locale } from "@/lib/i18n/config";
-import { getDictionary } from "@/lib/i18n/dictionaries";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { localizeItem } from "@/lib/localize";
 import { parseStringArray } from "@/lib/persistentState";
 import {
@@ -62,9 +62,10 @@ import type {
   Track,
 } from "@/lib/types";
 
-interface UpdateFeedClientProps {
+export interface UpdateFeedClientProps {
   domain?: Domain;
   locale?: Locale;
+  dict: Dictionary;
   initialVendor?: string;
   initialUpdates: ClientUpdateItem[];
   initialTotal: number;
@@ -102,6 +103,7 @@ function mergeUniqueUpdates(
 export function UpdateFeedClient({
   domain = "ai",
   locale = "en",
+  dict,
   initialVendor,
   initialUpdates,
   initialTotal,
@@ -248,7 +250,7 @@ export function UpdateFeedClient({
     activeTrack: Track;
     activeTrackTotal: number;
     searchQuery: string;
-    dict: ReturnType<typeof getDictionary>;
+    dict: Dictionary;
   } | null>(null);
 
   const announcePolite = useCallback((nextMessage: string) => {
@@ -570,7 +572,6 @@ export function UpdateFeedClient({
   const activeVendors =
     activeTrack === "official" ? officialVendors : rumorVendors;
 
-  const dict = getDictionary(locale);
   const localizedVisibleUpdates = useMemo(
     () => items.map((item) => localizeItem(item, locale)),
     [items, locale]
@@ -671,7 +672,7 @@ export function UpdateFeedClient({
   };
 
   return (
-    <RelativeTimeProvider locale={locale}>
+    <RelativeTimeProvider locale={locale} timeLabels={dict.time}>
       <div className="min-h-screen pb-16">
         <a
           href="#main-content"

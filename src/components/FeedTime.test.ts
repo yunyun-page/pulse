@@ -420,3 +420,50 @@ test("RelativeTimeProvider updates RelativeTime consumers on 30-second ticks and
     env.cleanup();
   }
 });
+
+test("RelativeTimeProvider injects timeLabels into RelativeTime and preserves locale fallback overrides", async () => {
+  const customLabels = {
+    neverSynced: "Custom never synced",
+    unknownTime: "Custom unknown time",
+    unknown: "Custom unknown",
+  };
+
+  assert.equal(formatRelativeTime(null, NOW_MS, "en", customLabels), customLabels.neverSynced);
+  assert.equal(formatRelativeTime("invalid", NOW_MS, "en", customLabels), customLabels.unknown);
+  assert.equal(formatLocalizedAbsolute("invalid", "en", customLabels), customLabels.unknownTime);
+
+  const env = installDomEnvironment();
+  try {
+    const container = env.createContainer();
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        React.createElement(RelativeTimeProvider, {
+          locale: "en",
+          timeLabels: customLabels,
+          children: React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(RelativeTime, { iso: null }),
+            "|",
+            React.createElement(RelativeTime, { iso: "invalid" }),
+            "|",
+            React.createElement(RelativeTime, { iso: null, locale: "ko" })
+          ),
+        })
+      );
+    });
+
+    assert.equal(
+      container.textContent,
+      `${customLabels.neverSynced}|${customLabels.unknown}|${dictionaries.ko.time.neverSynced}`
+    );
+
+    await act(async () => {
+      root.unmount();
+    });
+  } finally {
+    env.cleanup();
+  }
+});
