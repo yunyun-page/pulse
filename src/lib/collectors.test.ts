@@ -4,8 +4,16 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { performance } from "node:perf_hooks";
+import { gzipSync } from "node:zlib";
 import { XMLParser } from "fast-xml-parser";
-import { collectFromSource, formatPricePerMillion, parseRssOrAtomFeed, type CollectSourceOutput } from "./collectors";
+import {
+  collectFromSource,
+  DEFAULT_MAX_RESPONSE_BYTES,
+  fetchText,
+  formatPricePerMillion,
+  parseRssOrAtomFeed,
+  type CollectSourceOutput,
+} from "./collectors";
 import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
 import type { RawCandidate, SourceConfig, SourceSnapshot, SourceType } from "./types";
 
@@ -1302,5 +1310,199 @@ test("collectOpenRouterModels retains up to 1500 seenIds and detects newly added
       "vendor/existing-model",
     ]);
   });
+});
+
+test("fetchText rejects oversized Content-Length before reading body and cancels stream", async () => {
+  let bodyRead = false;
+  let bodyCancelled = false;
+
+  await withMockFetch(
+    async () =>
+      ({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        headers: new Headers({ "content-length": "1025" }),
+        body: {
+          getReader() {
+            bodyRead = true;
+            throw new Error("body stream must not be read when Content-Length exceeds limit");
+          },
+          async cancel() {
+            bodyCancelled = true;
+          },
+        },
+        async text() {
+          bodyRead = true;
+          throw new Error("text() must not be called when Content-Length exceeds limit");
+        },
+      }) as unknown as Response,
+    async () => {
+      await assert.rejects(
+        () => fetchText("https://example.com/oversized", undefined, 1024),
+        /too large|exceeds|limit/i
+      );
+    }
+  );
+
+  assert.equal(bodyRead, false);
+  assert.equal(bodyCancelled, true);
+});
+
+test("fetchText aborts oversized streamed response without Content-Length and cancels reader", async () => {
+  let chunksPulled = 0;
+  let streamCancelled = false;
+
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      chunksPulled++;
+      controller.enqueue(new Uint8Array(64).fill(0x61));
+    },
+    cancel() {
+      streamCancelled = true;
+    },
+  });
+
+  await withMockFetch(
+    async () => new Response(stream, { status: 200 }),
+    async () => {
+      await assert.rejects(
+        () => fetchText("https://example.com/chunked", undefined, 100),
+        /too large|exceeds|limit/i
+      );
+    }
+  );
+
+  assert.equal(streamCancelled, true);
+  assert.ok(chunksPulled <= 3, `Expected stream to abort promptly, pulled ${chunksPulled} chunks`);
+});
+
+test("fetchText enforces byte limit on null-body fallback mock responses", async () => {
+  await withMockFetch(
+    async () =>
+      ({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        headers: new Headers(),
+        body: null,
+        async text() {
+          return "한글".repeat(10); // 60 UTF-8 bytes
+        },
+      }) as unknown as Response,
+    async () => {
+      const okResult = await fetchText("https://example.com/null-body-ok", undefined, 60);
+      assert.equal(okResult.notModified, false);
+      if (!okResult.notModified) {
+        assert.equal(okResult.text, "한글".repeat(10));
+      }
+
+      await assert.rejects(
+        () => fetchText("https://example.com/null-body-big", undefined, 59),
+        /too large|exceeds|limit/i
+      );
+    }
+  );
+});
+
+test("fetchText decodes multi-byte UTF-8 characters split across stream chunks within limit", async () => {
+  const payload = "Pulse 업데이트 🚀 정상 동작";
+  const encoded = new TextEncoder().encode(payload);
+  // Split right inside multi-byte UTF-8 sequences
+  const part1 = encoded.subarray(0, 7);
+  const part2 = encoded.subarray(7, 17);
+  const part3 = encoded.subarray(17);
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(part1);
+      controller.enqueue(part2);
+      controller.enqueue(part3);
+      controller.close();
+    },
+  });
+
+  await withMockFetch(
+    async () => new Response(stream, { status: 200 }),
+    async () => {
+      const result = await fetchText("https://example.com/utf8-split", undefined, encoded.byteLength);
+      assert.equal(result.notModified, false);
+      if (!result.notModified) {
+        assert.equal(result.text, payload);
+      }
+    }
+  );
+});
+
+test("collectFromSource rejects 12 MiB plain and ~12 KiB gzipped RSS payloads while accepting normal gzipped RSS", async () => {
+  const oversizedDescription = "A".repeat(12 * 1024 * 1024);
+  const rawRssWith12MiBDescription = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Big Feed</title><item><title>AI Oversized Item</title><link>https://example.com/big</link><guid>big-1</guid><pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate><description>${oversizedDescription}</description></item></channel></rss>`;
+  const rawBuffer = Buffer.from(rawRssWith12MiBDescription, "utf8");
+  const gzippedBuffer = gzipSync(rawBuffer, { level: 6 });
+  const smallGzippedBuffer = gzipSync(Buffer.from(SAMPLE_RSS, "utf8"), { level: 6 });
+
+  assert.ok(rawBuffer.byteLength > DEFAULT_MAX_RESPONSE_BYTES);
+  assert.ok(
+    gzippedBuffer.byteLength < DEFAULT_MAX_RESPONSE_BYTES,
+    `Expected gzipped wire size (${gzippedBuffer.byteLength}) to be below default cap (${DEFAULT_MAX_RESPONSE_BYTES})`
+  );
+
+  const server = createServer((req, res) => {
+    if (req.url === "/plain") {
+      res.writeHead(200, {
+        "Content-Type": "application/rss+xml; charset=utf-8",
+        "Content-Length": String(rawBuffer.byteLength),
+      });
+      res.end(rawBuffer);
+      return;
+    }
+    if (req.url === "/gzip") {
+      res.writeHead(200, {
+        "Content-Type": "application/rss+xml; charset=utf-8",
+        "Content-Encoding": "gzip",
+        "Content-Length": String(gzippedBuffer.byteLength),
+      });
+      res.end(gzippedBuffer);
+      return;
+    }
+    if (req.url === "/gzip-ok") {
+      res.writeHead(200, {
+        "Content-Type": "application/rss+xml; charset=utf-8",
+        "Content-Encoding": "gzip",
+        "Content-Length": String(smallGzippedBuffer.byteLength),
+      });
+      res.end(smallGzippedBuffer);
+      return;
+    }
+    res.writeHead(404);
+    res.end("Not found");
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const plainSource = makeSource("rss", `${baseUrl}/plain`);
+    const gzipSource = makeSource("rss", `${baseUrl}/gzip`);
+    const okGzipSource = makeSource("rss", `${baseUrl}/gzip-ok`);
+
+    await assert.rejects(
+      () => collectFromSource(plainSource, undefined, 5),
+      /too large|exceeds|limit/i
+    );
+    await assert.rejects(
+      () => collectFromSource(gzipSource, undefined, 5),
+      /too large|exceeds|limit/i
+    );
+
+    const okOut = await collectFromSource(okGzipSource, undefined, 5);
+    assert.equal(okOut.candidates.length, 1);
+    assert.equal(okOut.candidates[0].title, "AI Model Launch");
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve()))
+    );
+  }
 });
 
