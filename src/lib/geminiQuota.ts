@@ -1,13 +1,16 @@
-import { getCloudflareEnv } from "./env";
+import { getKvBinding, type KvNamespaceLike } from "./kv";
+
+export type { KvNamespaceLike };
 
 /**
  * Persistent per-model Gemini quota state.
  *
  * Gemini free-tier RPD quotas reset at midnight Pacific time, so daily
  * counters are keyed by Pacific date. The default store persists to the
- * INTELLIGENCE_KV binding when available (Cloudflare Workers) and falls back
- * to an in-memory map otherwise (local CLI runs). All operations are
- * best-effort: quota bookkeeping must never break a sync.
+ * INTELLIGENCE_KV binding when available (Cloudflare Workers), falls back to
+ * the Cloudflare KV REST API when configured (GitHub Actions / CI sync), and
+ * falls back to an in-memory map otherwise (local CLI runs). All operations
+ * are best-effort: quota bookkeeping must never break a sync.
  */
 
 export interface GeminiQuotaState {
@@ -118,17 +121,6 @@ export function createMemoryGeminiQuotaStore(): GeminiQuotaStore {
       disabled.set(model, Math.max(disabled.get(model) ?? 0, untilMs));
     },
   };
-}
-
-export interface KvNamespaceLike {
-  get(key: string, type: "json"): Promise<unknown>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
-}
-
-async function getKvBinding(): Promise<KvNamespaceLike | null> {
-  const env = await getCloudflareEnv();
-  const kv = env?.INTELLIGENCE_KV as KvNamespaceLike | undefined;
-  return kv && typeof kv.get === "function" && typeof kv.put === "function" ? kv : null;
 }
 
 interface KvDailyState {
