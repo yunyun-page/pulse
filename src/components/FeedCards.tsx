@@ -11,9 +11,9 @@ import { RelativeTime } from "./FeedTime";
 import { isGenericDevImpact } from "@/lib/devimpact";
 import { isPrereleaseItem } from "@/lib/prerelease";
 import { sanitizeHttpUrl } from "@/lib/url";
+import type { LocalizedUpdateItem } from "@/lib/localize";
 import { Badge, cn } from "./ui";
 import type {
-  ClientUpdateItem,
   CredibilityLevel,
   Importance,
 } from "@/lib/types";
@@ -102,20 +102,36 @@ export function ExternalSourceLink({
   );
 }
 
-function Headline({ item }: { item: ClientUpdateItem }) {
+function Headline({ item }: { item: LocalizedUpdateItem }) {
   return (
     <>
-      <h2 className="mt-2.5 text-base font-semibold leading-snug text-ink sm:text-[17px]">
+      <h2
+        lang={item.fieldLangs?.headline}
+        className="mt-2.5 text-base font-semibold leading-snug text-ink sm:text-[17px]"
+      >
         {item.headline}
       </h2>
       {item.headline !== item.title ? (
-        <p className="mt-1 text-xs text-ink-subtle">{item.title}</p>
+        <p
+          lang={item.fieldLangs?.title}
+          className="mt-1 text-xs text-ink-subtle"
+        >
+          {item.title}
+        </p>
       ) : null}
     </>
   );
 }
 
-function Bullets({ lines, tone }: { lines: string[]; tone: "accent" | "signal" }) {
+function Bullets({
+  lines,
+  tone,
+  lang,
+}: {
+  lines: string[];
+  tone: "accent" | "signal";
+  lang?: "en";
+}) {
   if (lines.length === 0) return null;
   const seen = new Map<string, number>();
   const keyFor = (line: string) => {
@@ -124,7 +140,7 @@ function Bullets({ lines, tone }: { lines: string[]; tone: "accent" | "signal" }
     return count === 0 ? line : `${line}#${count}`;
   };
   return (
-    <ul className={BULLET_CLASS}>
+    <ul lang={lang} className={BULLET_CLASS}>
       {lines.map((line) => (
         <li key={keyFor(line)} className="flex items-start gap-2">
           <span
@@ -146,7 +162,7 @@ export const RumorCard = memo(function RumorCard({
   evaluatorModel,
   dict,
 }: {
-  item: ClientUpdateItem;
+  item: LocalizedUpdateItem;
   evaluatorModel: string;
   dict: Dictionary;
 }) {
@@ -200,34 +216,49 @@ export const RumorCard = memo(function RumorCard({
       </div>
 
       <Headline item={item} />
-      <Bullets lines={item.summary} tone="signal" />
+      <Bullets
+        lines={item.summary}
+        tone="signal"
+        lang={item.fieldLangs?.summary}
+      />
 
       <div className="inset-panel mt-3.5 grid grid-cols-1 gap-2.5 rounded-lg p-3.5 text-xs text-ink-muted sm:grid-cols-2 sm:gap-3.5">
         <div className="space-y-0.5">
           <p className="text-[11px] font-semibold text-accent">
             {dict.cards.coreClaim}
           </p>
-          <p className="leading-relaxed">{rumor.claim}</p>
+          <p lang={item.fieldLangs?.claim} className="leading-relaxed">
+            {rumor.claim}
+          </p>
         </div>
         {rumor.impact ? (
           <div className="space-y-0.5">
             <p className="text-[11px] font-semibold text-accent">
               {dict.cards.whyItMatters}
             </p>
-            <p className="leading-relaxed">{rumor.impact}</p>
+            <p lang={item.fieldLangs?.impact} className="leading-relaxed">
+              {rumor.impact}
+            </p>
           </div>
         ) : null}
         <div className="space-y-0.5">
           <p className="text-[11px] font-semibold text-tone-caution-fg">
             {dict.cards.evidenceBasis}
           </p>
-          <p className="leading-relaxed">{rumor.evidenceSummary}</p>
+          <p lang={item.fieldLangs?.evidenceSummary} className="leading-relaxed">
+            {rumor.evidenceSummary}
+          </p>
         </div>
         <div className="space-y-0.5">
           <p className="text-[11px] font-semibold text-tone-info-fg">
             {dict.cards.caveat}
           </p>
-          <p className="leading-relaxed text-ink-subtle">{rumor.caveat}</p>
+          <p
+            lang={item.fieldLangs?.caveat}
+            className="leading-relaxed text-ink-subtle"
+          >
+            {rumor.caveat}
+          </p>
         </div>
       </div>
 
@@ -308,7 +339,7 @@ export const OfficialCard = memo(function OfficialCard({
   item,
   dict,
 }: {
-  item: ClientUpdateItem;
+  item: LocalizedUpdateItem;
   dict: Dictionary;
 }) {
   const safeItemUrl = sanitizeHttpUrl(item.url);
@@ -339,12 +370,16 @@ export const OfficialCard = memo(function OfficialCard({
       </div>
 
       <Headline item={item} />
-      <Bullets lines={item.summary} tone="accent" />
+      <Bullets
+        lines={item.summary}
+        tone="accent"
+        lang={item.fieldLangs?.summary}
+      />
 
       {item.devImpact && !isGenericDevImpact(item.devImpact) ? (
         <div className="inset-panel mt-3 rounded-lg px-3.5 py-2.5 text-xs text-ink-muted">
           <strong className="font-semibold text-ink">{dict.cards.developerNote}: </strong>
-          {item.devImpact}
+          <span lang={item.fieldLangs?.devImpact}>{item.devImpact}</span>
         </div>
       ) : null}
 

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ExternalSourceLink, OfficialCard, RumorCard } from "./FeedCards";
 import { en } from "@/lib/i18n/dictionaries/en";
 import { ko } from "@/lib/i18n/dictionaries/ko";
+import { localizeItem } from "@/lib/localize";
 import type { UpdateItem } from "@/lib/types";
 
 Object.assign(globalThis, { React });
@@ -232,6 +233,63 @@ describe("OfficialCard", () => {
     );
     assert.equal(emptyAnchor.accessibleName, "Read Source (opens in a new tab)");
   });
+
+  test("emits lang='en' only on untranslated English fallback passages on ko feeds", () => {
+    const fallbackItem = localizeItem(
+      makeOfficialItem({
+        devImpact: "Requires upgrading SDK to v5.2 for structured outputs.",
+      }),
+      "ko"
+    );
+    const fallbackHtml = renderToStaticMarkup(
+      createElement(OfficialCard, { item: fallbackItem, dict: ko })
+    );
+    assert.match(fallbackHtml, /<h2 lang="en"[^>]*>OpenAI releases GPT-5 with reasoning upgrades<\/h2>/);
+    assert.match(fallbackHtml, /<p lang="en"[^>]*>Introducing GPT-5<\/p>/);
+    assert.match(fallbackHtml, /<ul lang="en"[^>]*>/);
+    assert.match(
+      fallbackHtml,
+      /<strong[^>]*>개발자 노트: <\/strong><span lang="en">Requires upgrading SDK to v5\.2 for structured outputs\.<\/span>/
+    );
+    assert.match(fallbackHtml, /<span translate="no">OpenAI<\/span>/);
+    assert.doesNotMatch(fallbackHtml, /<strong[^>]*lang="en"/);
+
+    const partialItem = localizeItem(
+      makeOfficialItem({
+        devImpact: "Requires upgrading SDK to v5.2 for structured outputs.",
+        translations: {
+          ko: {
+            headline: "오픈AI, 추론 기능이 강화된 GPT-5 출시",
+            summary: ["API와 ChatGPT에서 새로운 플래그십 모델 제공."],
+            devImpact: "구조화 출력을 위해 SDK v5.2 업그레이드가 필요합니다.",
+          },
+        },
+      }),
+      "ko"
+    );
+    const partialHtml = renderToStaticMarkup(
+      createElement(OfficialCard, { item: partialItem, dict: ko })
+    );
+    assert.match(partialHtml, /<h2 class="[^"]*">오픈AI, 추론 기능이 강화된 GPT-5 출시<\/h2>/);
+    assert.doesNotMatch(partialHtml, /<h2[^>]*lang="en"/);
+    assert.match(partialHtml, /<p lang="en"[^>]*>Introducing GPT-5<\/p>/);
+    assert.doesNotMatch(partialHtml, /<ul[^>]*lang="en"/);
+    assert.match(
+      partialHtml,
+      /<strong[^>]*>개발자 노트: <\/strong><span>구조화 출력을 위해 SDK v5\.2 업그레이드가 필요합니다\.<\/span>/
+    );
+
+    const enItem = localizeItem(
+      makeOfficialItem({
+        devImpact: "Requires upgrading SDK to v5.2 for structured outputs.",
+      }),
+      "en"
+    );
+    const enHtml = renderToStaticMarkup(
+      createElement(OfficialCard, { item: enItem, dict: en })
+    );
+    assert.doesNotMatch(enHtml, /\blang="en"/);
+  });
 });
 
 describe("RumorCard", () => {
@@ -335,5 +393,94 @@ describe("RumorCard", () => {
       koAnchors[1].accessibleName,
       "The Verge AI: Next-gen HBM4 tape-out reported (새 탭에서 열림)"
     );
+  });
+
+  test("emits lang='en' only on untranslated rumor fallback passages on ko feeds", () => {
+    const fallbackItem = localizeItem(makeRumorItem(), "ko");
+    const fallbackHtml = renderToStaticMarkup(
+      createElement(RumorCard, {
+        item: fallbackItem,
+        evaluatorModel: "gemini-3.8-flash",
+        dict: ko,
+      })
+    );
+    assert.match(
+      fallbackHtml,
+      /<h2 lang="en"[^>]*>Anthropic reportedly testing Claude 4\.5 checkpoint<\/h2>/
+    );
+    assert.match(
+      fallbackHtml,
+      /<p lang="en"[^>]*>Claude 4\.5 spotted in API telemetry<\/p>/
+    );
+    assert.match(fallbackHtml, /<ul lang="en"[^>]*>/);
+    assert.match(
+      fallbackHtml,
+      /<p class="[^"]*">핵심 주장<\/p><p lang="en"[^>]*>A new Claude model identifier appeared in SDK logs\.<\/p>/
+    );
+    assert.match(
+      fallbackHtml,
+      /<p class="[^"]*">왜 중요한가<\/p><p lang="en"[^>]*>Signals an upcoming model refresh\.<\/p>/
+    );
+    assert.match(
+      fallbackHtml,
+      /<p class="[^"]*">근거 \/ 출처<\/p><p lang="en"[^>]*>Screenshots shared across developer forums\.<\/p>/
+    );
+    assert.match(
+      fallbackHtml,
+      /<p class="[^"]*">주의 \/ 미확인 사항<\/p><p lang="en"[^>]*>Anthropic has not announced a release date\.<\/p>/
+    );
+    assert.match(fallbackHtml, /<span translate="no">Anthropic<\/span>/);
+
+    const partialItem = localizeItem(
+      makeRumorItem({
+        translations: {
+          ko: {
+            headline: "앤트로픽, Claude 4.5 체크포인트 테스트 정황",
+            claim: "SDK 로그에서 새 Claude 모델 식별자가 포착되었습니다.",
+            caveat: "앤트로픽은 공식 출시일을 발표하지 않았습니다.",
+          },
+        },
+      }),
+      "ko"
+    );
+    const partialHtml = renderToStaticMarkup(
+      createElement(RumorCard, {
+        item: partialItem,
+        evaluatorModel: "gemini-3.8-flash",
+        dict: ko,
+      })
+    );
+    assert.doesNotMatch(partialHtml, /<h2[^>]*lang="en"/);
+    assert.match(
+      partialHtml,
+      /<p lang="en"[^>]*>Claude 4\.5 spotted in API telemetry<\/p>/
+    );
+    assert.match(partialHtml, /<ul lang="en"[^>]*>/);
+    assert.match(
+      partialHtml,
+      /<p class="[^"]*">핵심 주장<\/p><p class="leading-relaxed">SDK 로그에서 새 Claude 모델 식별자가 포착되었습니다\.<\/p>/
+    );
+    assert.match(
+      partialHtml,
+      /<p class="[^"]*">왜 중요한가<\/p><p lang="en"[^>]*>Signals an upcoming model refresh\.<\/p>/
+    );
+    assert.match(
+      partialHtml,
+      /<p class="[^"]*">근거 \/ 출처<\/p><p lang="en"[^>]*>Screenshots shared across developer forums\.<\/p>/
+    );
+    assert.match(
+      partialHtml,
+      /<p class="[^"]*">주의 \/ 미확인 사항<\/p><p class="leading-relaxed text-ink-subtle">앤트로픽은 공식 출시일을 발표하지 않았습니다\.<\/p>/
+    );
+
+    const enItem = localizeItem(makeRumorItem(), "en");
+    const enHtml = renderToStaticMarkup(
+      createElement(RumorCard, {
+        item: enItem,
+        evaluatorModel: "gemini-3.8-flash",
+        dict: en,
+      })
+    );
+    assert.doesNotMatch(enHtml, /\blang="en"/);
   });
 });
