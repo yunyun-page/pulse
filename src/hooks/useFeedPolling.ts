@@ -9,9 +9,7 @@ import {
 import type {
   ClientUpdateItem,
   EvaluatorInfo,
-  LocalizedFields,
   SyncSourceReport,
-  UpdateItem,
 } from "@/lib/types";
 
 export type { EvaluatorInfo };
@@ -44,10 +42,6 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
-function optionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value : undefined;
-}
-
 function isNonNegativeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
@@ -70,29 +64,6 @@ function parseCounts(raw: unknown): FeedCounts | undefined {
   };
 }
 
-/** Keep only usable Korean translation fields; drop the bundle when empty. */
-function parseKoTranslations(
-  raw: unknown
-): ClientUpdateItem["translations"] | undefined {
-  if (!isRecord(raw)) return undefined;
-  const ko: LocalizedFields = {};
-  for (const key of [
-    "title",
-    "headline",
-    "devImpact",
-    "claim",
-    "impact",
-    "evidenceSummary",
-    "caveat",
-  ] as const) {
-    const value = optionalString(raw[key]);
-    if (value !== undefined) ko[key] = value;
-  }
-  const summary = stringArray(raw.summary).filter((line) => line.trim());
-  if (summary.length > 0) ko.summary = summary;
-  return Object.keys(ko).length > 0 ? { ko } : undefined;
-}
-
 /**
  * Runtime guard for the poll payload. The server is the usual source, but a
  * malformed body must not crash card rendering (`audiences.includes`,
@@ -113,15 +84,13 @@ export function parseUpdatesResponse(raw: unknown): UpdatesResponse | null {
       ) {
         return [];
       }
-      const typed = item as unknown as ClientUpdateItem;
+      const { translations: _translations, ...rest } = item;
+      const typed = rest as unknown as ClientUpdateItem;
       return [
         {
           ...typed,
           audiences: stringArray(item.audiences) as ClientUpdateItem["audiences"],
           summary: stringArray(item.summary),
-          translations: parseKoTranslations(
-            isRecord(item.translations) ? item.translations.ko : undefined
-          ),
         },
       ];
     });

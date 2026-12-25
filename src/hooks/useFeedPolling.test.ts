@@ -29,33 +29,43 @@ describe("parseUpdatesResponse", () => {
     assert.equal(parsed?.buildId, "b1");
   });
 
-  test("keeps usable ko translations and drops unusable ones", () => {
+  test("preserves pre-localized fields and strips translations from polled items", () => {
     const parsed = parseUpdatesResponse({
       updates: [
         {
           id: "a",
           vendor: "OpenAI",
           track: "official",
-          audiences: [],
-          summary: [],
+          title: "OpenAI 출시",
+          headline: "한국어 헤드라인",
+          audiences: ["developer"],
+          summary: ["한국어 요약"],
           translations: {
-            ko: { headline: "한국어", title: "  ", summary: ["요약", ""], claim: 42 },
+            ko: { headline: "중복 한국어", summary: ["중복 요약"] },
           },
         },
         {
           id: "b",
           vendor: "OpenAI",
           track: "official",
+          title: "English title",
+          headline: "English headline",
           audiences: [],
           summary: [],
-          translations: { ko: { headline: "   " } },
         },
       ],
     });
-    assert.equal(parsed?.updates?.[0].translations?.ko?.headline, "한국어");
-    assert.deepEqual(parsed?.updates?.[0].translations?.ko?.summary, ["요약"]);
-    assert.equal(parsed?.updates?.[0].translations?.ko?.title, undefined);
-    assert.equal(parsed?.updates?.[1].translations, undefined);
+    assert.equal(parsed?.updates?.length, 2);
+    assert.equal(parsed?.updates?.[0].headline, "한국어 헤드라인");
+    assert.deepEqual(parsed?.updates?.[0].summary, ["한국어 요약"]);
+    assert.equal(
+      "translations" in (parsed?.updates?.[0] as Record<string, unknown>),
+      false
+    );
+    assert.equal(
+      "translations" in (parsed?.updates?.[1] as Record<string, unknown>),
+      false
+    );
   });
 
   test("ignores malformed optional fields", () => {

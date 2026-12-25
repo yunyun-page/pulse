@@ -405,7 +405,7 @@ describe("GET /api/updates", () => {
         2
       );
 
-      // Korean locale produces a distinct ETag and preserves usable translations.ko.
+      // Korean locale produces a distinct ETag, localizes top-level fields, and omits translations.
       const koRes = await GET(
         new NextRequest("http://localhost/api/updates?domain=ai&locale=ko")
       );
@@ -417,13 +417,42 @@ describe("GET /api/updates", () => {
       const koBody = (await koRes.json()) as {
         updates: Array<Record<string, unknown>>;
       };
+      for (const item of koBody.updates) {
+        assert.equal("translations" in item, false);
+      }
       const koOfficial = koBody.updates.find((u) => u.id === "official-1");
-      assert.deepEqual(koOfficial?.translations, {
-        ko: {
-          headline: "OpenAI 기능 출시",
-          summary: ["한국어 요약"],
-        },
-      });
+      assert.ok(koOfficial);
+      assert.equal(koOfficial.headline, "OpenAI 기능 출시");
+      assert.deepEqual(koOfficial.summary, ["한국어 요약"]);
+      // Untranslated fields fall back to the English original.
+      assert.equal(koOfficial.title, "OpenAI launches feature");
+
+      // Server-side bilingual search matches both Korean and English terms on locale=ko.
+      const koSearchEn = await GET(
+        new NextRequest(
+          "http://localhost/api/updates?domain=ai&locale=ko&q=launches"
+        )
+      );
+      const koSearchEnBody = (await koSearchEn.json()) as {
+        updates: Array<Record<string, unknown>>;
+      };
+      assert.equal(koSearchEnBody.updates.some((u) => u.id === "official-1"), true);
+      const matchedFromEn = koSearchEnBody.updates.find((u) => u.id === "official-1");
+      assert.equal(matchedFromEn?.headline, "OpenAI 기능 출시");
+      assert.equal("translations" in (matchedFromEn ?? {}), false);
+
+      const koSearchKo = await GET(
+        new NextRequest(
+          `http://localhost/api/updates?domain=ai&locale=ko&q=${encodeURIComponent("기능 출시")}`
+        )
+      );
+      const koSearchKoBody = (await koSearchKo.json()) as {
+        updates: Array<Record<string, unknown>>;
+      };
+      assert.equal(koSearchKoBody.updates.length, 1);
+      assert.equal(koSearchKoBody.updates[0]?.id, "official-1");
+      assert.equal(koSearchKoBody.updates[0]?.headline, "OpenAI 기능 출시");
+      assert.equal("translations" in koSearchKoBody.updates[0], false);
 
       // Conditional 304 respects locale-specific ETag and does not mix locales.
       const ko304 = await GET(
