@@ -336,4 +336,29 @@ describe("RumorCard", () => {
       "The Verge AI: Next-gen HBM4 tape-out reported (새 탭에서 열림)"
     );
   });
+
+  test("sets data-update-id and tabindex=-1 on OfficialCard and RumorCard root articles for focus handoff", () => {
+    const officialHtml = renderToStaticMarkup(
+      createElement(OfficialCard, {
+        item: makeOfficialItem({ id: "official-focus-target" }),
+        dict: en,
+      })
+    );
+    assert.match(
+      officialHtml,
+      /^<article[^>]*data-update-id="official-focus-target"[^>]*tabindex="-1"/
+    );
+
+    const rumorHtml = renderToStaticMarkup(
+      createElement(RumorCard, {
+        item: makeRumorItem({ id: "rumor-focus-target" }),
+        evaluatorModel: "gemini-3.8-flash",
+        dict: en,
+      })
+    );
+    assert.match(
+      rumorHtml,
+      /^<article[^>]*data-update-id="rumor-focus-target"[^>]*tabindex="-1"/
+    );
+  });
 });

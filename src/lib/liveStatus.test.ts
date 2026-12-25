@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LiveStatusRegion } from "@/components/ui";
+import { Button, LiveStatusRegion } from "@/components/ui";
 import { en } from "@/lib/i18n/dictionaries/en";
 import { ko } from "@/lib/i18n/dictionaries/ko";
 import {
   formatFeedResultsAnnouncement,
+  formatLoadMoreAnnouncement,
   resolvePollStatusAnnouncement,
 } from "./liveStatus";
 
@@ -46,6 +47,130 @@ describe("LiveStatusRegion", () => {
     assert.equal(
       html,
       '<div role="status" aria-live="polite" aria-atomic="true" class="sr-only"></div>'
+    );
+  });
+});
+
+describe("Button aria-disabled styling", () => {
+  test("includes aria-disabled opacity and cursor styling while keeping button focusable", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        Button,
+        { variant: "primary", "aria-disabled": true, "aria-busy": true },
+        "Load more updates"
+      )
+    );
+    assert.match(html, /aria-disabled="true"/);
+    assert.match(html, /aria-busy="true"/);
+    assert.match(html, /aria-disabled:opacity-50/);
+    assert.doesNotMatch(html, /\sdisabled(?:=|>|\s)/);
+  });
+});
+
+describe("formatLoadMoreAnnouncement", () => {
+  test("formats English mid-page and final-page announcements with singular/plural handling", () => {
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 1,
+        visibleCount: 21,
+        totalCount: 40,
+        hasMore: true,
+        dict: en,
+      }),
+      "Loaded 1 more update. Showing 21 of 40."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 20,
+        visibleCount: 40,
+        totalCount: 120,
+        hasMore: true,
+        dict: en,
+      }),
+      "Loaded 20 more updates. Showing 40 of 120."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 1,
+        visibleCount: 21,
+        totalCount: 21,
+        hasMore: false,
+        dict: en,
+      }),
+      "Loaded 1 more update. All 21 updates loaded."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 5,
+        visibleCount: 25,
+        totalCount: 25,
+        hasMore: false,
+        dict: en,
+      }),
+      "Loaded 5 more updates. All 25 updates loaded."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 0,
+        visibleCount: 20,
+        totalCount: 20,
+        hasMore: false,
+        dict: en,
+      }),
+      "All 20 updates loaded."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 0,
+        visibleCount: 1,
+        totalCount: 1,
+        hasMore: false,
+        dict: en,
+      }),
+      "All updates loaded (1 update)."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 0,
+        visibleCount: 20,
+        totalCount: 40,
+        hasMore: true,
+        dict: en,
+      }),
+      ""
+    );
+  });
+
+  test("formats Korean mid-page and final-page announcements naturally", () => {
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 20,
+        visibleCount: 40,
+        totalCount: 120,
+        hasMore: true,
+        dict: ko,
+      }),
+      "업데이트 20개를 추가로 불러왔습니다. 전체 120개 중 40개 표시 중."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 5,
+        visibleCount: 25,
+        totalCount: 25,
+        hasMore: false,
+        dict: ko,
+      }),
+      "업데이트 5개를 추가로 불러왔습니다. 전체 25개의 업데이트를 모두 불러왔습니다."
+    );
+    assert.equal(
+      formatLoadMoreAnnouncement({
+        addedCount: 0,
+        visibleCount: 20,
+        totalCount: 20,
+        hasMore: false,
+        dict: ko,
+      }),
+      "전체 20개의 업데이트를 모두 불러왔습니다."
     );
   });
 });
