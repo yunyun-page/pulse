@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import React, { type ReactElement } from "react";
 import { FeedPageShell } from "./FeedPageShell";
 import { DEFAULT_PAGE_SIZE } from "@/lib/feedQuery";
+import { getSourcesByDomain } from "@/lib/sources";
 import type { StoreData, UpdateItem } from "@/lib/types";
 
 (globalThis as { React?: typeof React }).React = React;
@@ -69,7 +70,19 @@ function make250ItemStore(): StoreData {
     lastSyncedAt: "2026-06-01T12:00:00.000Z",
     updates,
     snapshots: {},
-    syncLogs: [],
+    syncLogs: [
+      {
+        sourceId: "openai-news",
+        sourceName: "OpenAI News",
+        vendor: "OpenAI",
+        type: "rss",
+        domain: "ai",
+        track: "official",
+        status: "ok",
+        fetchedCount: 10,
+        newCount: 2,
+      },
+    ],
     evaluator: { mode: "gemini", model: "gemini-2.5-flash" },
   };
 }
@@ -166,6 +179,40 @@ describe("FeedPageShell SSR slicing regression", () => {
           (item) => item.track === "rumor" && item.rumor?.credibility === "high"
         )
       );
+    });
+  });
+
+  test("omits full sources and initialSyncLogs props and passes lightweight summary props", async () => {
+    await with250ItemStore(async () => {
+      const element = (await FeedPageShell({
+        domain: "ai",
+        clientKey: "ai",
+        title: "Pulse · AI",
+        description: "AI releases",
+        path: "/ai",
+      })) as ReactElement<{ children: ReactElement[] }>;
+
+      const feedClientEl = element.props.children[1] as ReactElement<
+        Record<string, unknown>
+      >;
+      const props = feedClientEl.props;
+
+      assert.equal("sources" in props, false, "UpdateFeedClient must not receive full sources array");
+      assert.equal("initialSyncLogs" in props, false, "UpdateFeedClient must not receive initialSyncLogs array");
+
+      const expectedSources = getSourcesByDomain("ai");
+      const expectedRumorCount = expectedSources.filter((s) => s.track === "rumor").length;
+      const expectedOfficialVendors = Array.from(
+        new Set(
+          expectedSources
+            .filter((s) => s.enabled && s.track === "official")
+            .map((s) => s.vendor)
+        )
+      );
+
+      assert.equal(props.sourcesCount, expectedSources.length);
+      assert.equal(props.rumorSourceCount, expectedRumorCount);
+      assert.deepEqual(props.officialVendors, expectedOfficialVendors);
     });
   });
 });

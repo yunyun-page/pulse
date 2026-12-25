@@ -54,7 +54,6 @@ export async function GET(request: NextRequest) {
       domain,
       updates,
       lastSyncedAt: store.lastSyncedAt,
-      syncLogs: store.syncLogs,
       total: result.total,
       hasMore: result.hasMore,
       offset: result.offset,

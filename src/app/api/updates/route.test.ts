@@ -286,7 +286,19 @@ describe("GET /api/updates", () => {
   const sampleStore: StoreData = {
     lastSyncedAt: "2026-12-01T12:00:00.000Z",
     snapshots: {},
-    syncLogs: [],
+    syncLogs: [
+      {
+        sourceId: "openai-blog",
+        sourceName: "OpenAI Blog",
+        vendor: "OpenAI",
+        type: "rss",
+        domain: "ai",
+        track: "official",
+        status: "ok",
+        fetchedCount: 5,
+        newCount: 1,
+      },
+    ],
     evaluator: { mode: "gemini", model: "gemini-4-hydrogen" },
     updates: [
       makeStoreItem({
@@ -378,6 +390,7 @@ describe("GET /api/updates", () => {
       const enBody = (await enRes.json()) as Record<string, unknown>;
       assert.equal("sources" in enBody, false);
       assert.equal("vendors" in enBody, false);
+      assert.equal("syncLogs" in enBody, false);
       assert.equal(enBody.total, 3);
 
       const enUpdates = enBody.updates as Array<Record<string, unknown>>;

@@ -48,6 +48,16 @@ export async function FeedPageShell({
     readStore(domain),
     searchParams ? Promise.resolve(searchParams) : Promise.resolve(undefined),
   ]);
+  const domainSources = getSourcesByDomain(domain);
+  const sourcesCount = domainSources.length;
+  const rumorSourceCount = domainSources.filter((s) => s.track === "rumor").length;
+  const officialVendors = Array.from(
+    new Set(
+      domainSources
+        .filter((s) => s.enabled && s.track === "official")
+        .map((s) => s.vendor)
+    )
+  );
   const evaluator = resolveEvaluatorInfo(store);
   const {
     initialFilters,
@@ -104,8 +114,9 @@ export async function FeedPageShell({
         initialRumorVendors={initialRumorVendors}
         initialFilters={initialFilters}
         initialLastSyncedAt={store.lastSyncedAt}
-        initialSyncLogs={store.syncLogs}
-        sources={getSourcesByDomain(domain)}
+        sourcesCount={sourcesCount}
+        rumorSourceCount={rumorSourceCount}
+        officialVendors={officialVendors}
         evaluator={evaluator}
         initialBuildId={APP_BUILD_ID}
       />

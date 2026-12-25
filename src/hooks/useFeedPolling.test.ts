@@ -24,7 +24,7 @@ describe("parseUpdatesResponse", () => {
     assert.equal(parsed?.updates?.length, 1);
     assert.deepEqual(parsed?.updates?.[0].audiences, ["developer"]);
     assert.deepEqual(parsed?.updates?.[0].summary, ["one"]);
-    assert.equal(parsed?.syncLogs?.length, 1);
+    assert.equal("syncLogs" in (parsed ?? {}), false);
     assert.equal(parsed?.evaluator?.model, "x/y");
     assert.equal(parsed?.buildId, "b1");
   });
