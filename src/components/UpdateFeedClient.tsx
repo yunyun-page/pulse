@@ -89,6 +89,8 @@ const SUBSCRIPTIONS_KEY_AI = "intelligence-update:pinned-vendors";
 const SUBSCRIPTIONS_KEY_HARDWARE = "intelligence-update:pinned-vendors:hardware";
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const SEARCH_DEBOUNCE_MS = 200;
+const COMPACT_CHROME_MEDIA_QUERY = "(max-width: 639px), (max-height: 480px)";
+const STROKE_TOP_BUFFER_PX = 16;
 
 function mergeUniqueUpdates(
   existing: readonly ClientUpdateItem[],
@@ -325,10 +327,77 @@ export function UpdateFeedClient({
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [chromeFocused, setChromeFocused] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>("system");
+  const topChromeRef = useRef<HTMLDivElement | null>(null);
   const { visible: chromeVisible, elevated: chromeElevated } =
-    useScrollDirectionReveal({ pinned: sourcesOpen || chromeFocused });
+    useScrollDirectionReveal({
+      pinned: sourcesOpen || chromeFocused,
+      chromeRef: topChromeRef,
+    });
 
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = topChromeRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+
+    const rootStyle = document.documentElement.style;
+    const compactMedia =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(COMPACT_CHROME_MEDIA_QUERY)
+        : null;
+
+    let lastApplied: string | null = null;
+
+    const clearStrokeTop = () => {
+      if (lastApplied !== null) {
+        rootStyle.removeProperty("--stroke-top");
+        lastApplied = null;
+      } else {
+        rootStyle.removeProperty("--stroke-top");
+      }
+    };
+
+    const applyHeight = (height: number) => {
+      if (compactMedia?.matches) {
+        clearStrokeTop();
+        return;
+      }
+      if (!Number.isFinite(height) || height <= 0) return;
+      const nextValue = `${Math.ceil(height) + STROKE_TOP_BUFFER_PX}px`;
+      if (nextValue === lastApplied) return;
+      rootStyle.setProperty("--stroke-top", nextValue);
+      lastApplied = nextValue;
+    };
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      if (!entry) return;
+      const borderBoxSize = Array.isArray(entry.borderBoxSize)
+        ? entry.borderBoxSize[0]
+        : undefined;
+      const blockSize =
+        borderBoxSize?.blockSize ?? el.getBoundingClientRect().height;
+      applyHeight(blockSize);
+    });
+
+    observer.observe(el);
+
+    const handleMediaChange = () => {
+      if (compactMedia?.matches) {
+        clearStrokeTop();
+      } else {
+        applyHeight(el.getBoundingClientRect().height);
+      }
+    };
+
+    compactMedia?.addEventListener("change", handleMediaChange);
+
+    return () => {
+      observer.disconnect();
+      compactMedia?.removeEventListener("change", handleMediaChange);
+      rootStyle.removeProperty("--stroke-top");
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -680,6 +749,7 @@ export function UpdateFeedClient({
           {dict.aria.skipToMain}
         </a>
         <div
+          ref={topChromeRef}
           data-chrome-visible={chromeVisible ? "true" : "false"}
           onFocusCapture={(event) => {
             // Mouse clicks also focus controls; only keyboard-visible focus
