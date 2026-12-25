@@ -19,7 +19,7 @@ import {
   Surface,
   chipClasses,
   cn,
-  toneClass,
+  toneControlClass,
 } from "./ui";
 
 export interface FilterDockActions {
@@ -240,7 +240,7 @@ export function FilterDock({
                 aria-pressed={majorOnly}
                 className={cn(
                   FILTER_BUTTON,
-                  majorOnly ? toneClass("negative") : INACTIVE_FILTER
+                  majorOnly ? toneControlClass("negative") : INACTIVE_FILTER
                 )}
               >
                 <span>{dict.filter.majorOnly}</span>
@@ -252,7 +252,7 @@ export function FilterDock({
                 aria-pressed={subscribedOnly}
                 className={cn(
                   FILTER_BUTTON,
-                  subscribedOnly ? toneClass("caution") : INACTIVE_FILTER
+                  subscribedOnly ? toneControlClass("caution") : INACTIVE_FILTER
                 )}
               >
                 <Star
@@ -278,14 +278,17 @@ export function FilterDock({
                 }
                 className={cn(
                   FILTER_BUTTON,
-                  includePrereleases ? toneClass("moss") : INACTIVE_FILTER
+                  includePrereleases ? toneControlClass("moss") : INACTIVE_FILTER
                 )}
               >
                 <span>{dict.filter.prereleases}</span>
                 {hiddenPrereleaseCount > 0 ? (
                   <span
                     translate="no"
-                    className="font-mono font-semibold tabular-nums text-ink-subtle"
+                    className={cn(
+                      "font-mono font-semibold tabular-nums",
+                      includePrereleases ? "text-current" : "text-ink-subtle"
+                    )}
                   >
                     {hiddenPrereleaseCount}
                   </span>

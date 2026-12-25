@@ -75,8 +75,8 @@
   --accent: var(--mt-primary);
   --accent-strong: var(--mt-primary-strong);
   --on-accent: var(--mt-surface);
-  --signal: var(--mt-accent);
-  --on-signal: var(--mt-text);
+  --signal: var(--mt-amber-deep);
+  --on-signal: var(--mt-surface);
   --success: var(--mt-primary-deep);
   --danger: var(--mt-clay);
   --focus: var(--mt-primary-strong);

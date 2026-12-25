@@ -123,3 +123,217 @@ test("hover border tokens step up contrast above resting control borders in both
     );
   }
 });
+
+type RGB = [number, number, number];
+type RGBA = [number, number, number, number];
+
+const LIGHT_SURFACES = [
+  "--mt-surface",
+  "--mt-background",
+  "--mt-surface-inset",
+  "--mt-surface-soft",
+] as const;
+
+const DARK_SURFACES = [
+  "--mt-dark-canvas",
+  "--mt-dark-surface-inset",
+  "--mt-dark-surface",
+  "--mt-dark-surface-soft",
+] as const;
+
+const TONES = [
+  "info",
+  "caution",
+  "positive",
+  "negative",
+  "neutral",
+  "moss",
+  "pine",
+  "eucalyptus",
+] as const;
+
+function parseCssBlock(selector: ":root" | ":root.dark"): Record<string, string> {
+  const escaped = selector.replace(/\./g, "\\.");
+  const regex = new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`, "g");
+  const tokens: Record<string, string> = {};
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(GLOBALS_CSS)) !== null) {
+    const body = match[1];
+    const propRegex = /(--[a-z0-9-]+):\s*([^;]+);/gi;
+    let propMatch: RegExpExecArray | null;
+    while ((propMatch = propRegex.exec(body)) !== null) {
+      tokens[propMatch[1]] = propMatch[2].trim();
+    }
+  }
+  return tokens;
+}
+
+const LIGHT_TOKENS = parseCssBlock(":root");
+const DARK_TOKENS = { ...LIGHT_TOKENS, ...parseCssBlock(":root.dark") };
+
+function resolveToken(
+  tokens: Record<string, string>,
+  name: string,
+  depth = 0
+): string {
+  assert.ok(depth < 10, `Circular CSS variable reference for ${name}`);
+  const raw = tokens[name];
+  assert.ok(raw, `Expected token ${name} in src/app/globals.css`);
+  const varMatch = raw.match(/^var\((--[a-z0-9-]+)\)$/i);
+  if (varMatch) {
+    return resolveToken(tokens, varMatch[1], depth + 1);
+  }
+  return raw.toLowerCase();
+}
+
+function hexToRgb(hex: string): RGB {
+  const value = hex.replace("#", "");
+  assert.equal(value.length, 6, `Expected 6-digit hex color, got ${hex}`);
+  return [
+    parseInt(value.slice(0, 2), 16),
+    parseInt(value.slice(2, 4), 16),
+    parseInt(value.slice(4, 6), 16),
+  ];
+}
+
+function rgbToHex([r, g, b]: RGB): string {
+  return (
+    "#" +
+    [r, g, b]
+      .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+      .join("")
+  );
+}
+
+function parseColor(value: string): RGBA {
+  if (value.startsWith("#")) {
+    const [r, g, b] = hexToRgb(value);
+    return [r, g, b, 1];
+  }
+  const match = value.match(
+    /^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d*(?:\.\d+)?))?\s*\)$/i
+  );
+  assert.ok(match, `Unsupported CSS color value: ${value}`);
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    match[4] === undefined ? 1 : Number(match[4]),
+  ];
+}
+
+function compositeOver(fg: RGBA, bgHex: string): string {
+  const [fr, fgC, fb, alpha] = fg;
+  const [br, bgC, bb] = hexToRgb(bgHex);
+  return rgbToHex([
+    fr * alpha + br * (1 - alpha),
+    fgC * alpha + bgC * (1 - alpha),
+    fb * alpha + bb * (1 - alpha),
+  ]);
+}
+
+function withAlpha(hex: string, alpha: number): RGBA {
+  const [r, g, b] = hexToRgb(hex);
+  return [r, g, b, alpha];
+}
+
+test("light and dark --signal / --on-signal tokens meet WCAG 2.2 SC 1.4.11 and SC 1.4.3", () => {
+  assert.equal(LIGHT_TOKENS["--signal"], "var(--mt-amber-deep)");
+  assert.equal(LIGHT_TOKENS["--on-signal"], "var(--mt-surface)");
+  assert.equal(DARK_TOKENS["--signal"], "var(--mt-dark-accent)");
+  assert.equal(DARK_TOKENS["--on-signal"], "var(--mt-text)");
+
+  for (const [theme, tokens, surfaces] of [
+    ["light", LIGHT_TOKENS, LIGHT_SURFACES],
+    ["dark", DARK_TOKENS, DARK_SURFACES],
+  ] as const) {
+    const signal = resolveToken(tokens, "--signal");
+    const onSignal = resolveToken(tokens, "--on-signal");
+
+    for (const surfaceToken of surfaces) {
+      const surface = resolveToken(tokens, surfaceToken);
+      const nonTextRatio = contrastRatio(signal, surface);
+      assert.ok(
+        nonTextRatio >= 3.0,
+        `Expected ${theme} --signal (${signal}) on ${surfaceToken} (${surface}) >= 3.0:1, got ${nonTextRatio.toFixed(2)}:1`
+      );
+    }
+
+    const textRatio = contrastRatio(onSignal, signal);
+    assert.ok(
+      textRatio >= 4.5,
+      `Expected ${theme} --on-signal (${onSignal}) on --signal (${signal}) >= 4.5:1, got ${textRatio.toFixed(2)}:1`
+    );
+
+    // Signals tab count uses opacity-90 over --signal
+    const mutedCount = compositeOver(withAlpha(onSignal, 0.9), signal);
+    const mutedCountRatio = contrastRatio(mutedCount, signal);
+    assert.ok(
+      mutedCountRatio >= 4.5,
+      `Expected ${theme} 90% opacity --on-signal count on --signal >= 4.5:1, got ${mutedCountRatio.toFixed(2)}:1`
+    );
+  }
+});
+
+test("toneControlClass opaque rings and labels meet WCAG 2.2 SC 1.4.11 (>= 3.0:1) and SC 1.4.3 (>= 4.5:1) across all surfaces", () => {
+  for (const [theme, tokens, surfaces] of [
+    ["light", LIGHT_TOKENS, LIGHT_SURFACES],
+    ["dark", DARK_TOKENS, DARK_SURFACES],
+  ] as const) {
+    for (const tone of TONES) {
+      const fg = resolveToken(tokens, `--tone-${tone}-fg`);
+      const bg = parseColor(resolveToken(tokens, `--tone-${tone}-bg`));
+
+      for (const surfaceToken of surfaces) {
+        const surface = resolveToken(tokens, surfaceToken);
+
+        // Opaque semantic ring (ring-tone-<tone>-fg) against the adjacent surface
+        const ringRatio = contrastRatio(fg, surface);
+        assert.ok(
+          ringRatio >= 3.0,
+          `Expected ${theme} toneControlClass(${tone}) ring (${fg}) on ${surfaceToken} (${surface}) >= 3.0:1, got ${ringRatio.toFixed(2)}:1`
+        );
+
+        // Foreground label on composited translucent tone background over the surface
+        const compositedBg = compositeOver(bg, surface);
+        const textRatio = contrastRatio(fg, compositedBg);
+        assert.ok(
+          textRatio >= 4.5,
+          `Expected ${theme} toneControlClass(${tone}) text (${fg}) on ${compositedBg} (${surfaceToken}) >= 4.5:1, got ${textRatio.toFixed(2)}:1`
+        );
+      }
+    }
+  }
+});
+
+test("BUTTON_VARIANT.accent and BUTTON_VARIANT.signal hover fills meet WCAG 2.2 SC 1.4.3 (>= 4.5:1) across all surfaces", () => {
+  for (const [theme, tokens, surfaces] of [
+    ["light", LIGHT_TOKENS, LIGHT_SURFACES],
+    ["dark", DARK_TOKENS, DARK_SURFACES],
+  ] as const) {
+    const accent = resolveToken(tokens, "--accent");
+    const signal = resolveToken(tokens, "--signal");
+    const infoFg = resolveToken(tokens, "--tone-info-fg");
+    const cautionFg = resolveToken(tokens, "--tone-caution-fg");
+
+    for (const surfaceToken of surfaces) {
+      const surface = resolveToken(tokens, surfaceToken);
+
+      // BUTTON_VARIANT.accent hover:bg-accent/20
+      const accentHoverBg = compositeOver(withAlpha(accent, 0.2), surface);
+      const accentHoverRatio = contrastRatio(infoFg, accentHoverBg);
+      assert.ok(
+        accentHoverRatio >= 4.5,
+        `Expected ${theme} BUTTON_VARIANT.accent hover text (${infoFg}) on ${accentHoverBg} (${surfaceToken}) >= 4.5:1, got ${accentHoverRatio.toFixed(2)}:1`
+      );
+
+      // BUTTON_VARIANT.signal hover:bg-signal/12
+      const signalHoverBg = compositeOver(withAlpha(signal, 0.12), surface);
+      const signalHoverRatio = contrastRatio(cautionFg, signalHoverBg);
+      assert.ok(
+        signalHoverRatio >= 4.5,
+        `Expected ${theme} BUTTON_VARIANT.signal hover text (${cautionFg}) on ${signalHoverBg} (${surfaceToken}) >= 4.5:1, got ${signalHoverRatio.toFixed(2)}:1`
+      );
+    }
+  }
+});
