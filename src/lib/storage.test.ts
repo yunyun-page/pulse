@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   readSnapshots,
   readStore,
+  readStoreMeta,
   resolveEvaluatorInfo,
   writeSnapshots,
   writeStore,
@@ -185,11 +186,17 @@ test("writeStore omits snapshots from serialized store:v2 and store:hw:v2 and re
       "hardware"
     );
 
-    assert.deepEqual(puts, ["store:v2", "store:hw:v2"]);
+    assert.deepEqual(puts, ["store:v2", "store:meta:v1", "store:hw:v2", "store:meta:hw:v1"]);
     const rawAi = kv.get("store:v2")!;
     const rawHw = kv.get("store:hw:v2")!;
     assert.equal("snapshots" in JSON.parse(rawAi), false);
     assert.equal("snapshots" in JSON.parse(rawHw), false);
+    assert.deepEqual(JSON.parse(kv.get("store:meta:v1")!), {
+      lastSyncedAt: "2026-12-22T00:00:00.000Z",
+    });
+    assert.deepEqual(JSON.parse(kv.get("store:meta:hw:v1")!), {
+      lastSyncedAt: "2026-12-22T00:00:00.000Z",
+    });
 
     gets.length = 0;
     const loadedAi = await readStore("ai");
@@ -197,7 +204,34 @@ test("writeStore omits snapshots from serialized store:v2 and store:hw:v2 and re
     assert.deepEqual(gets, ["store:v2", "store:hw:v2"]);
     assert.deepEqual(loadedAi.snapshots, {});
     assert.deepEqual(loadedHw.snapshots, {});
+
+    gets.length = 0;
+    assert.deepEqual(await readStoreMeta("ai"), {
+      lastSyncedAt: "2026-12-22T00:00:00.000Z",
+    });
+    assert.deepEqual(await readStoreMeta("hardware"), {
+      lastSyncedAt: "2026-12-22T00:00:00.000Z",
+    });
+    assert.deepEqual(gets, ["store:meta:v1", "store:meta:hw:v1"]);
   });
+});
+
+test("readStoreMeta returns null when metadata key is absent or invalid and normalizes null lastSyncedAt", async () => {
+  await withRestKv(
+    {
+      "store:v2": JSON.stringify(makeStore({ lastSyncedAt: "2026-12-22T00:00:00.000Z" })),
+    },
+    async ({ kv, gets }) => {
+      assert.equal(await readStoreMeta("ai"), null);
+      assert.equal(await readStoreMeta("hardware"), null);
+      assert.deepEqual(gets, ["store:meta:v1", "store:meta:hw:v1"]);
+
+      kv.set("store:meta:v1", JSON.stringify({ lastSyncedAt: null }));
+      kv.set("store:meta:hw:v1", JSON.stringify({ lastSyncedAt: "" }));
+      assert.deepEqual(await readStoreMeta("ai"), { lastSyncedAt: null });
+      assert.equal(await readStoreMeta("hardware"), null);
+    }
+  );
 });
 
 test("readSnapshots migrates legacy snapshots from store:v2 and store:hw:v2 once, then reads dedicated keys", async () => {
@@ -304,15 +338,40 @@ test("local filesystem storage splits snapshots into data/snapshots*.json and mi
     assert.deepEqual(aiSnapFile, legacySnap);
     assert.deepEqual(hwSnapFile, {});
 
+    // readStoreMeta returns null before local store-meta*.json files exist
+    assert.equal(await readStoreMeta("ai"), null);
+    assert.equal(await readStoreMeta("hardware"), null);
+
     // writeStore omits snapshots from data/store.json and data/store-hardware.json
-    await writeStore(makeStore({ snapshots: legacySnap }), "ai");
-    await writeStore(makeStore({ snapshots: legacySnap }), "hardware");
+    // and writes matching data/store-meta*.json files
+    await writeStore(
+      makeStore({ lastSyncedAt: "2026-12-22T01:00:00.000Z", snapshots: legacySnap }),
+      "ai"
+    );
+    await writeStore(
+      makeStore({ lastSyncedAt: "2026-12-22T02:00:00.000Z", snapshots: legacySnap }),
+      "hardware"
+    );
     const aiStoreFile = JSON.parse(await readFile(path.join(dataDir, "store.json"), "utf-8"));
     const hwStoreFile = JSON.parse(
       await readFile(path.join(dataDir, "store-hardware.json"), "utf-8")
     );
+    const aiMetaFile = JSON.parse(
+      await readFile(path.join(dataDir, "store-meta.json"), "utf-8")
+    );
+    const hwMetaFile = JSON.parse(
+      await readFile(path.join(dataDir, "store-meta-hardware.json"), "utf-8")
+    );
     assert.equal("snapshots" in aiStoreFile, false);
     assert.equal("snapshots" in hwStoreFile, false);
+    assert.deepEqual(aiMetaFile, { lastSyncedAt: "2026-12-22T01:00:00.000Z" });
+    assert.deepEqual(hwMetaFile, { lastSyncedAt: "2026-12-22T02:00:00.000Z" });
+    assert.deepEqual(await readStoreMeta("ai"), {
+      lastSyncedAt: "2026-12-22T01:00:00.000Z",
+    });
+    assert.deepEqual(await readStoreMeta("hardware"), {
+      lastSyncedAt: "2026-12-22T02:00:00.000Z",
+    });
   } finally {
     process.chdir(prevCwd);
     await rm(tmpDir, { recursive: true, force: true });

@@ -327,10 +327,9 @@ export async function computeQueryEtag(params: {
   lastSyncedAt: string | null;
   query: NormalizedFeedQuery;
   locale: Locale;
-  total: number;
   buildId: string;
 }): Promise<string> {
-  const { domain, lastSyncedAt, query, locale, total, buildId } = params;
+  const { domain, lastSyncedAt, query, locale, buildId } = params;
   const signature = JSON.stringify([
     domain,
     locale,
@@ -353,7 +352,7 @@ export async function computeQueryEtag(params: {
   const queryHash = Array.from(new Uint8Array(digest).slice(0, 8))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-  return `W/"${lastSyncedAt ?? "none"}-${queryHash}-${query.offset}-${query.limit}-${total}-${buildId}"`;
+  return `W/"${lastSyncedAt ?? "none"}-${queryHash}-${query.offset}-${query.limit}-${buildId}"`;
 }
 
 export interface InitialFeedData {

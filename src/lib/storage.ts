@@ -1,8 +1,12 @@
 import { getCloudflareEnv } from "./env";
-import type { Domain, EvaluatorInfo, SourceSnapshot, StoreData } from "./types";
+import type { Domain, EvaluatorInfo, SourceSnapshot, StoreData, StoreMeta } from "./types";
 
 function getKvStoreKey(domain: Domain): string {
   return domain === "hardware" ? "store:hw:v2" : "store:v2";
+}
+
+function getKvStoreMetaKey(domain: Domain): string {
+  return domain === "hardware" ? "store:meta:hw:v1" : "store:meta:v1";
 }
 
 function getKvSnapshotsKey(domain: Domain): string {
@@ -11,6 +15,10 @@ function getKvSnapshotsKey(domain: Domain): string {
 
 function getLocalStoreFilename(domain: Domain): string {
   return domain === "hardware" ? "store-hardware.json" : "store.json";
+}
+
+function getLocalStoreMetaFilename(domain: Domain): string {
+  return domain === "hardware" ? "store-meta-hardware.json" : "store-meta.json";
 }
 
 function getLocalSnapshotsFilename(domain: Domain): string {
@@ -57,6 +65,20 @@ function normalizeSnapshots(raw: unknown): Record<string, SourceSnapshot> {
     return {};
   }
   return raw as Record<string, SourceSnapshot>;
+}
+
+function normalizeStoreMeta(raw: unknown): StoreMeta | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const candidate = raw as { lastSyncedAt?: unknown };
+  if (candidate.lastSyncedAt === null) {
+    return { lastSyncedAt: null };
+  }
+  if (typeof candidate.lastSyncedAt === "string" && candidate.lastSyncedAt.trim() !== "") {
+    return { lastSyncedAt: candidate.lastSyncedAt };
+  }
+  return null;
 }
 
 function normalizeStore(parsed: Partial<StoreData> | null | undefined): StoreData {
@@ -189,6 +211,30 @@ async function getKvBinding(): Promise<KvNamespaceLike | null> {
   return null;
 }
 
+export async function readStoreMeta(domain: Domain = "ai"): Promise<StoreMeta | null> {
+  const kv = await getKvBinding();
+  if (kv) {
+    const parsed = await kv.get(getKvStoreMetaKey(domain), "json");
+    return normalizeStoreMeta(parsed);
+  }
+
+  const [{ readFile }, path] = await Promise.all([
+    import("node:fs/promises"),
+    import("node:path"),
+  ]);
+  const metaPath = path.join(process.cwd(), "data", getLocalStoreMetaFilename(domain));
+  try {
+    const raw = await readFile(metaPath, "utf-8");
+    return normalizeStoreMeta(JSON.parse(raw));
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
 export async function readStore(domain: Domain = "ai"): Promise<StoreData> {
   const kv = await getKvBinding();
   if (kv) {
@@ -216,9 +262,11 @@ export async function readStore(domain: Domain = "ai"): Promise<StoreData> {
 
 export async function writeStore(data: StoreData, domain: Domain = "ai"): Promise<void> {
   const { snapshots: _omittedSnapshots, ...persistedStore } = data;
+  const meta: StoreMeta = { lastSyncedAt: data.lastSyncedAt ?? null };
   const kv = await getKvBinding();
   if (kv) {
     await kv.put(getKvStoreKey(domain), JSON.stringify(persistedStore));
+    await kv.put(getKvStoreMetaKey(domain), JSON.stringify(meta));
     return;
   }
 
@@ -228,10 +276,15 @@ export async function writeStore(data: StoreData, domain: Domain = "ai"): Promis
   ]);
   const dataDir = path.join(process.cwd(), "data");
   const storePath = path.join(dataDir, getLocalStoreFilename(domain));
+  const metaPath = path.join(dataDir, getLocalStoreMetaFilename(domain));
   await mkdir(dataDir, { recursive: true });
-  const tempPath = `${storePath}.${process.pid}.${Date.now()}.tmp`;
+  const suffix = `${process.pid}.${Date.now()}.tmp`;
+  const tempPath = `${storePath}.${suffix}`;
   await writeFile(tempPath, JSON.stringify(persistedStore, null, 2), "utf-8");
   await rename(tempPath, storePath);
+  const tempMetaPath = `${metaPath}.${suffix}`;
+  await writeFile(tempMetaPath, JSON.stringify(meta), "utf-8");
+  await rename(tempMetaPath, metaPath);
 }
 
 export async function readSnapshots(
