@@ -29,6 +29,7 @@ import { FeedEmptyState } from "./FeedEmptyState";
 import { FeedFooter } from "./FeedFooter";
 import { Button, LiveStatusRegion, cn } from "./ui";
 import {
+  formatAutoRefreshStatusAnnouncement,
   formatFeedResultsAnnouncement,
   resolvePollStatusAnnouncement,
 } from "@/lib/liveStatus";
@@ -87,6 +88,7 @@ interface CachedFeedPage {
 
 const SUBSCRIPTIONS_KEY_AI = "intelligence-update:pinned-vendors";
 const SUBSCRIPTIONS_KEY_HARDWARE = "intelligence-update:pinned-vendors:hardware";
+const AUTO_REFRESH_PAUSED_KEY = "intelligence-update:auto-refresh-paused";
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -304,12 +306,15 @@ export function UpdateFeedClient({
     );
   }
 
+  const [autoRefreshPaused, setAutoRefreshPaused] = useState(false);
+
   const {
     lastSyncedAt,
     syncLogs,
     evaluator,
     availableBuildId,
     pollStatus,
+    refreshFromServer,
     recordResponseMetadata,
   } = useFeedPolling({
     activeQueryKey,
@@ -318,6 +323,7 @@ export function UpdateFeedClient({
     initialSyncLogs,
     initialEvaluator,
     initialBuildId,
+    paused: autoRefreshPaused,
     onPollData: handlePollData,
   });
 
@@ -339,6 +345,15 @@ export function UpdateFeedClient({
         savedTheme === "dark"
       ) {
         setTheme(savedTheme);
+      }
+      const savedAutoRefreshPaused = window.localStorage.getItem(
+        AUTO_REFRESH_PAUSED_KEY
+      );
+      if (
+        savedAutoRefreshPaused === "true" ||
+        savedAutoRefreshPaused === "false"
+      ) {
+        setAutoRefreshPaused(savedAutoRefreshPaused === "true");
       }
       const savedPinned = parseStringArray(
         window.localStorage.getItem(subscriptionsKey)
@@ -571,6 +586,20 @@ export function UpdateFeedClient({
     activeTrack === "official" ? officialVendors : rumorVendors;
 
   const dict = getDictionary(locale);
+  const handleToggleAutoRefresh = useCallback(() => {
+    const next = !autoRefreshPaused;
+    setAutoRefreshPaused(next);
+    try {
+      window.localStorage.setItem(AUTO_REFRESH_PAUSED_KEY, String(next));
+    } catch {
+      // ignore localStorage errors
+    }
+    announcePolite(formatAutoRefreshStatusAnnouncement(next, dict));
+  }, [autoRefreshPaused, announcePolite, dict]);
+
+  const handleManualRefresh = useCallback(() => {
+    void refreshFromServer();
+  }, [refreshFromServer]);
   const localizedVisibleUpdates = useMemo(
     () => items.map((item) => localizeItem(item, locale)),
     [items, locale]
@@ -717,6 +746,9 @@ export function UpdateFeedClient({
             onSelectTheme={handleSelectTheme}
             lastSyncedAt={lastSyncedAt}
             pollStatus={pollStatus}
+            autoRefreshPaused={autoRefreshPaused}
+            onToggleAutoRefresh={handleToggleAutoRefresh}
+            onManualRefresh={handleManualRefresh}
             visibleCount={items.length}
             filteredCount={total}
             activeTotal={activeTotal}

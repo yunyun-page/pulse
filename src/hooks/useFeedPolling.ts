@@ -173,6 +173,8 @@ export interface UseFeedPollingArgs {
   initialSyncLogs: SyncSourceReport[];
   initialEvaluator: EvaluatorInfo;
   initialBuildId: string;
+  /** When true, automatic interval and visibility polling are paused (manual refresh still works). */
+  paused?: boolean;
   /** Invoked when a poll returns updated data for the active slice. */
   onPollData?: (data: UpdatesResponse, polledQueryKey: string) => void;
 }
@@ -222,6 +224,7 @@ export function useFeedPolling({
   initialSyncLogs,
   initialEvaluator,
   initialBuildId,
+  paused = false,
   onPollData,
 }: UseFeedPollingArgs): UseFeedPollingResult {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(
@@ -236,6 +239,8 @@ export function useFeedPolling({
   const isPollingRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
+  const activeRequestModeRef = useRef<"auto" | "manual" | null>(null);
+  const pauseAbortedControllerRef = useRef<AbortController | null>(null);
   const etagByUrlRef = useRef<Map<string, string>>(new Map());
   const lastSyncedAtRef = useRef<string | null>(initialLastSyncedAt);
   const lastFetchedAtRef = useRef<number>(Date.now());
@@ -272,85 +277,122 @@ export function useFeedPolling({
     [initialBuildId]
   );
 
-  const refreshFromServer = useCallback(async () => {
-    if (isPollingRef.current) return;
-    isPollingRef.current = true;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const timeoutId = window.setTimeout(
-      () => controller.abort(),
-      REQUEST_TIMEOUT_MS
-    );
-    setPollStatus("refreshing");
-    try {
-      const pollLimit = Math.min(
-        MAX_PAGE_SIZE,
-        Math.max(DEFAULT_PAGE_SIZE, loadedCount)
+  const executeRefresh = useCallback(
+    async (mode: "auto" | "manual") => {
+      if (isPollingRef.current) return;
+      isPollingRef.current = true;
+      activeRequestModeRef.current = mode;
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const timeoutId = window.setTimeout(
+        () => controller.abort(),
+        REQUEST_TIMEOUT_MS
       );
-      const url = buildPollUrl(activeQueryKey, pollLimit);
-      const cachedEtag = etagByUrlRef.current.get(url);
-      const res = await fetch(url, {
-        cache: "no-cache",
-        headers: cachedEtag ? { "If-None-Match": cachedEtag } : undefined,
-        signal: controller.signal,
-      });
+      setPollStatus("refreshing");
+      try {
+        const pollLimit = Math.min(
+          MAX_PAGE_SIZE,
+          Math.max(DEFAULT_PAGE_SIZE, loadedCount)
+        );
+        const url = buildPollUrl(activeQueryKey, pollLimit);
+        const cachedEtag = etagByUrlRef.current.get(url);
+        const res = await fetch(url, {
+          cache: "no-cache",
+          headers: cachedEtag ? { "If-None-Match": cachedEtag } : undefined,
+          signal: controller.signal,
+        });
 
-      if (res.status === 304) {
+        if (pauseAbortedControllerRef.current === controller) {
+          if (mountedRef.current) setPollStatus("fresh");
+          return;
+        }
+
+        if (res.status === 304) {
+          if (mountedRef.current) {
+            const now = Date.now();
+            lastFetchedAtRef.current = now;
+            setLastCheckedAt(now);
+            setPollStatus("fresh");
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`Poll failed: ${res.status}`);
+        }
+
+        const nextEtag = res.headers.get("ETag");
+        if (nextEtag) {
+          etagByUrlRef.current.set(url, nextEtag);
+        }
+        const data = parseUpdatesResponse(await res.json());
+        if (pauseAbortedControllerRef.current === controller) {
+          if (mountedRef.current) setPollStatus("fresh");
+          return;
+        }
+        if (!data) throw new Error("Poll failed: malformed response");
+
+        const unchanged =
+          data.lastSyncedAt !== undefined &&
+          data.lastSyncedAt === lastSyncedAtRef.current &&
+          (!data.buildId || !initialBuildId || data.buildId === initialBuildId);
+        if (!unchanged && mountedRef.current) {
+          if (Array.isArray(data.syncLogs)) setSyncLogs(data.syncLogs);
+          if (data.lastSyncedAt !== undefined) {
+            lastSyncedAtRef.current = data.lastSyncedAt;
+            setLastSyncedAt(data.lastSyncedAt);
+          }
+          if (data.evaluator) setEvaluator(data.evaluator);
+          onPollDataRef.current?.(data, activeQueryKey);
+        }
+        if (data.buildId && initialBuildId && data.buildId !== initialBuildId) {
+          if (mountedRef.current) setAvailableBuildId(data.buildId);
+        }
+
         if (mountedRef.current) {
           const now = Date.now();
           lastFetchedAtRef.current = now;
           setLastCheckedAt(now);
           setPollStatus("fresh");
         }
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(`Poll failed: ${res.status}`);
-      }
-
-      const nextEtag = res.headers.get("ETag");
-      if (nextEtag) {
-        etagByUrlRef.current.set(url, nextEtag);
-      }
-      const data = parseUpdatesResponse(await res.json());
-      if (!data) throw new Error("Poll failed: malformed response");
-
-      const unchanged =
-        data.lastSyncedAt !== undefined &&
-        data.lastSyncedAt === lastSyncedAtRef.current &&
-        (!data.buildId || !initialBuildId || data.buildId === initialBuildId);
-      if (!unchanged && mountedRef.current) {
-        if (Array.isArray(data.syncLogs)) setSyncLogs(data.syncLogs);
-        if (data.lastSyncedAt !== undefined) {
-          lastSyncedAtRef.current = data.lastSyncedAt;
-          setLastSyncedAt(data.lastSyncedAt);
+      } catch {
+        if (!mountedRef.current) return;
+        if (pauseAbortedControllerRef.current === controller) {
+          setPollStatus("fresh");
+        } else {
+          setPollStatus("error");
         }
-        if (data.evaluator) setEvaluator(data.evaluator);
-        onPollDataRef.current?.(data, activeQueryKey);
+      } finally {
+        window.clearTimeout(timeoutId);
+        isPollingRef.current = false;
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          activeRequestModeRef.current = null;
+        }
+        if (pauseAbortedControllerRef.current === controller) {
+          pauseAbortedControllerRef.current = null;
+        }
       }
-      if (data.buildId && initialBuildId && data.buildId !== initialBuildId) {
-        if (mountedRef.current) setAvailableBuildId(data.buildId);
-      }
+    },
+    [activeQueryKey, loadedCount, initialBuildId]
+  );
 
-      if (mountedRef.current) {
-        const now = Date.now();
-        lastFetchedAtRef.current = now;
-        setLastCheckedAt(now);
-        setPollStatus("fresh");
-      }
-    } catch {
-      if (mountedRef.current) setPollStatus("error");
-    } finally {
-      window.clearTimeout(timeoutId);
-      isPollingRef.current = false;
-      if (abortRef.current === controller) abortRef.current = null;
-    }
-  }, [activeQueryKey, loadedCount, initialBuildId]);
+  const refreshFromServer = useCallback(
+    () => executeRefresh("manual"),
+    [executeRefresh]
+  );
 
   useEffect(() => {
+    if (paused) {
+      if (abortRef.current && activeRequestModeRef.current === "auto") {
+        pauseAbortedControllerRef.current = abortRef.current;
+        abortRef.current.abort();
+      }
+      return undefined;
+    }
+
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void refreshFromServer();
+        void executeRefresh("auto");
       }
     }, POLL_INTERVAL_MS);
 
@@ -359,7 +401,7 @@ export function useFeedPolling({
         document.visibilityState === "visible" &&
         Date.now() - lastFetchedAtRef.current >= VISIBILITY_THROTTLE_MS
       ) {
-        void refreshFromServer();
+        void executeRefresh("auto");
       }
     };
 
@@ -368,7 +410,7 @@ export function useFeedPolling({
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [refreshFromServer]);
+  }, [paused, executeRefresh]);
 
   return {
     lastSyncedAt,

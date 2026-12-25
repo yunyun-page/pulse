@@ -24,6 +24,12 @@ export const en = {
     themeTitle: (label: string) => `Theme: ${label}`,
     lastChecked: "Last checked:",
     autoSync: "Auto-sync 30m · Auto-refresh 5m",
+    autoRefreshPaused: "Auto-sync 30m · Auto-refresh paused",
+    pauseAutoRefresh: "Pause auto-refresh",
+    resumeAutoRefresh: "Resume auto-refresh",
+    pause: "Pause",
+    resume: "Resume",
+    refreshNow: "Refresh now",
     refreshing: "Refreshing…",
     refreshFailed: "Refresh failed · showing last loaded updates",
     showing: "Showing",
@@ -145,6 +151,8 @@ export const en = {
         ? `1 update found for “${query}”.`
         : `${count} updates found for “${query}”.`,
     refreshRecovered: "Feed connection restored. Updates are up to date.",
+    autoRefreshPaused: "Automatic feed refresh paused.",
+    autoRefreshResumed: "Automatic feed refresh resumed.",
   },
   loadMore: "Load more updates",
   breadcrumb: {

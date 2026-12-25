@@ -13,3 +13,47 @@ describe("i18n dictionaries aria.yunyunHub", () => {
     assert.equal(ko.aria.yunyunHub, "윤윤 서비스 허브로 이동");
   });
 });
+
+describe("i18n dictionaries auto-refresh pause and manual refresh strings", () => {
+  test("provides English header and status strings with no Hangul and Label-in-Name alignment", () => {
+    const enValues = [
+      en.header.autoRefreshPaused,
+      en.header.pauseAutoRefresh,
+      en.header.resumeAutoRefresh,
+      en.header.pause,
+      en.header.resume,
+      en.header.refreshNow,
+      en.status.autoRefreshPaused,
+      en.status.autoRefreshResumed,
+    ];
+    for (const value of enValues) {
+      assert.ok(value.trim().length > 0);
+      assert.equal(/[\uAC00-\uD7A3]/.test(value), false);
+    }
+    assert.ok(
+      en.header.pauseAutoRefresh.toLowerCase().includes(en.header.pause.toLowerCase())
+    );
+    assert.ok(
+      en.header.resumeAutoRefresh.toLowerCase().includes(en.header.resume.toLowerCase())
+    );
+  });
+
+  test("provides localized Korean header and status strings with Label-in-Name alignment", () => {
+    const koValues = [
+      ko.header.autoRefreshPaused,
+      ko.header.pauseAutoRefresh,
+      ko.header.resumeAutoRefresh,
+      ko.header.pause,
+      ko.header.resume,
+      ko.header.refreshNow,
+      ko.status.autoRefreshPaused,
+      ko.status.autoRefreshResumed,
+    ];
+    for (const value of koValues) {
+      assert.ok(value.trim().length > 0);
+      assert.equal(/[\uAC00-\uD7A3]/.test(value), true);
+    }
+    assert.ok(ko.header.pauseAutoRefresh.includes(ko.header.pause));
+    assert.ok(ko.header.resumeAutoRefresh.includes(ko.header.resume));
+  });
+});

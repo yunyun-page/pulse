@@ -105,3 +105,16 @@ export function resolvePollStatusAnnouncement({
     clearAssertive: false,
   };
 }
+
+/**
+ * Formats a polite screen-reader status announcement when the user pauses or
+ * resumes automatic background feed polling.
+ */
+export function formatAutoRefreshStatusAnnouncement(
+  paused: boolean,
+  dict: Dictionary
+): string {
+  return paused
+    ? dict.status.autoRefreshPaused
+    : dict.status.autoRefreshResumed;
+}
