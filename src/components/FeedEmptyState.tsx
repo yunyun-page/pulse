@@ -1,12 +1,22 @@
 import { Button } from "./ui";
+import {
+  scheduleFocusHandoff,
+  type FocusTarget,
+} from "@/lib/focusHandoff";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import type { Track } from "@/lib/types";
+
+const DEFAULT_RESET_FOCUS_TARGETS: readonly FocusTarget[] = [
+  "#feed-search",
+  "#main-content",
+];
 
 export function FeedEmptyState({
   activeTrack,
   activeCount,
   searchQuery,
   onReset,
+  resetFocusTargets = DEFAULT_RESET_FOCUS_TARGETS,
   dict,
 }: {
   activeTrack: Track;
@@ -14,9 +24,14 @@ export function FeedEmptyState({
   activeCount: number;
   searchQuery: string;
   onReset: () => void;
+  resetFocusTargets?: readonly FocusTarget[];
   dict: Dictionary;
 }) {
   const isEmptyTrack = activeCount === 0;
+  const handleReset = () => {
+    onReset();
+    scheduleFocusHandoff(resetFocusTargets);
+  };
   return (
     <div className="surface-card rounded-xl p-10 text-center">
       <p className="text-sm font-semibold text-ink">
@@ -35,7 +50,7 @@ export function FeedEmptyState({
         </p>
       )}
       {!isEmptyTrack && (
-        <Button onClick={onReset} className="mt-4">
+        <Button onClick={handleReset} className="mt-4">
           {dict.empty.resetFilters}
         </Button>
       )}

@@ -105,3 +105,52 @@ export function resolvePollStatusAnnouncement({
     clearAssertive: false,
   };
 }
+
+/**
+ * Formats the localized polite status message announced when a newer app build
+ * becomes available.
+ */
+export function formatUpdateAvailableAnnouncement(dict: Dictionary): string {
+  return `${dict.banner.newVersion}. ${dict.banner.refreshHint}`;
+}
+
+export interface UpdateBannerAnnouncementResult {
+  nextAnnouncedBuildId: string | null;
+  announcement: string | null;
+}
+
+/**
+ * Announces a newly detected build once via the persistent polite live region
+ * whenever `showUpdateBanner` becomes true for an unannounced build ID.
+ */
+export function resolveUpdateBannerAnnouncement({
+  availableBuildId,
+  dismissedBuildId,
+  announcedBuildId,
+  dict,
+}: {
+  availableBuildId: string | null;
+  dismissedBuildId: string | null;
+  announcedBuildId: string | null;
+  dict: Dictionary;
+}): UpdateBannerAnnouncementResult {
+  const showUpdateBanner = Boolean(
+    availableBuildId && availableBuildId !== dismissedBuildId
+  );
+  if (!showUpdateBanner || !availableBuildId) {
+    return {
+      nextAnnouncedBuildId: announcedBuildId,
+      announcement: null,
+    };
+  }
+  if (announcedBuildId === availableBuildId) {
+    return {
+      nextAnnouncedBuildId: announcedBuildId,
+      announcement: null,
+    };
+  }
+  return {
+    nextAnnouncedBuildId: availableBuildId,
+    announcement: formatUpdateAvailableAnnouncement(dict),
+  };
+}

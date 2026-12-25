@@ -31,6 +31,7 @@ import { Button, LiveStatusRegion, cn } from "./ui";
 import {
   formatFeedResultsAnnouncement,
   resolvePollStatusAnnouncement,
+  resolveUpdateBannerAnnouncement,
 } from "@/lib/liveStatus";
 
 const SourcesModal = dynamic(
@@ -89,6 +90,8 @@ const SUBSCRIPTIONS_KEY_AI = "intelligence-update:pinned-vendors";
 const SUBSCRIPTIONS_KEY_HARDWARE = "intelligence-update:pinned-vendors:hardware";
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const SEARCH_DEBOUNCE_MS = 200;
+const RESET_FILTERS_FOCUS_TARGETS = ["#feed-search", "#main-content"] as const;
+const UPDATE_BANNER_DISMISS_FOCUS_TARGETS = ["#main-content"] as const;
 
 function mergeUniqueUpdates(
   existing: readonly ClientUpdateItem[],
@@ -243,6 +246,7 @@ export function UpdateFeedClient({
   const politeMessageRef = useRef("");
   const politeRafRef = useRef<number | null>(null);
   const hadPollErrorRef = useRef(false);
+  const announcedBuildIdRef = useRef<string | null>(null);
   const initialQueryKeyRef = useRef(initialQueryKey);
   const announceStateRef = useRef<{
     activeTrack: Track;
@@ -651,6 +655,20 @@ export function UpdateFeedClient({
     }
   }, [pollStatus, dict, announcePolite]);
 
+  useEffect(() => {
+    const { nextAnnouncedBuildId, announcement } =
+      resolveUpdateBannerAnnouncement({
+        availableBuildId,
+        dismissedBuildId,
+        announcedBuildId: announcedBuildIdRef.current,
+        dict,
+      });
+    announcedBuildIdRef.current = nextAnnouncedBuildId;
+    if (announcement) {
+      announcePolite(announcement);
+    }
+  }, [availableBuildId, dismissedBuildId, dict, announcePolite]);
+
   const handleTrackTabKeyDown = (
     event: ReactKeyboardEvent<HTMLButtonElement>
   ) => {
@@ -787,6 +805,7 @@ export function UpdateFeedClient({
                 }
                 searchQuery={searchQuery}
                 onReset={resetActiveFilters}
+                resetFocusTargets={RESET_FILTERS_FOCUS_TARGETS}
                 dict={dict}
               />
             ) : (
@@ -858,6 +877,7 @@ export function UpdateFeedClient({
         {showUpdateBanner && (
           <UpdateBanner
             onDismiss={() => setDismissedBuildId(availableBuildId)}
+            dismissFocusTargets={UPDATE_BANNER_DISMISS_FOCUS_TARGETS}
             dict={dict}
           />
         )}
