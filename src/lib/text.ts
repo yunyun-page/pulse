@@ -53,17 +53,58 @@ export function decodeHtmlEntities(input: string): string {
   });
 }
 
+export const MAX_STRIP_HTML_INPUT_CHARS = 250_000;
+export const MAX_SUMMARY_LINE_INPUT_CHARS = 100_000;
+
+function toIndexSafeLower(input: string): string {
+  const lower = input.toLowerCase();
+  if (lower.length === input.length) return lower;
+  return input.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+}
+
+/**
+ * Remove `<tagName ...>...</tagName>` blocks in a single linear O(N) pass.
+ * Stops scanning immediately when an opening tag has no matching closing tag.
+ */
+function removeTagBlocks(input: string, tagName: string): string {
+  const openNeedle = `<${tagName}`;
+  const closeNeedle = `</${tagName}>`;
+  const lower = toIndexSafeLower(input);
+
+  let openIdx = lower.indexOf(openNeedle);
+  if (openIdx === -1) return input;
+
+  const parts: string[] = [];
+  let pos = 0;
+
+  while (openIdx !== -1) {
+    const closeIdx = lower.indexOf(closeNeedle, openIdx + openNeedle.length);
+    if (closeIdx === -1) {
+      break;
+    }
+    parts.push(input.slice(pos, openIdx), " ");
+    pos = closeIdx + closeNeedle.length;
+    openIdx = lower.indexOf(openNeedle, pos);
+  }
+
+  if (pos === 0) return input;
+  parts.push(input.slice(pos));
+  return parts.join("");
+}
+
 /**
  * Strip HTML tags, decode entities, and normalize whitespace.
  */
 export function stripHtml(input: string): string {
-  const withoutScripts = input
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ");
+  const bounded =
+    input.length > MAX_STRIP_HTML_INPUT_CHARS
+      ? input.slice(0, MAX_STRIP_HTML_INPUT_CHARS)
+      : input;
+  const withoutScripts = removeTagBlocks(removeTagBlocks(bounded, "script"), "style");
   const withLineBreaks = withoutScripts
     .replace(/<\/(p|div|li|h[1-6]|tr|br\s*\/?)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n");
-  const withoutTags = withLineBreaks.replace(/<[^>]+>/g, " ");
+  const withoutTags = withLineBreaks.replace(/<[^<>]+>/g, " ");
   const decoded = decodeHtmlEntities(withoutTags);
   return decoded
     .replace(/\r\n/g, "\n")
@@ -105,11 +146,91 @@ export function truncateAtWord(input: string, maxChars = 180): string {
   return `${cut.replace(/[\s,;:.!?-]+$/, "")}…`;
 }
 
+function isAsciiLetter(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function isWordCode(code: number): boolean {
+  return isAsciiLetter(code) || (code >= 48 && code <= 57) || code === 95;
+}
+
+function isEmailLocalChar(code: number): boolean {
+  return isWordCode(code) || code === 46 || code === 43 || code === 45; // . + -
+}
+
+function isEmailDomainChar(code: number): boolean {
+  return isWordCode(code) || code === 46 || code === 45; // . -
+}
+
+/**
+ * Strip inline email addresses matching /[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi in O(N) time.
+ */
+function stripEmails(text: string): string {
+  if (!text.includes("@")) return text;
+
+  const parts: string[] = [];
+  let cursor = 0;
+  let searchFrom = 0;
+
+  while (searchFrom < text.length) {
+    const atIdx = text.indexOf("@", searchFrom);
+    if (atIdx === -1) break;
+
+    let localStart = atIdx;
+    while (localStart > cursor && isEmailLocalChar(text.charCodeAt(localStart - 1))) {
+      localStart--;
+    }
+
+    let domainEnd = atIdx + 1;
+    while (domainEnd < text.length && isEmailDomainChar(text.charCodeAt(domainEnd))) {
+      domainEnd++;
+    }
+
+    let matchEnd = -1;
+    let scan = domainEnd;
+    while (scan > atIdx + 1) {
+      let end = scan;
+      while (end > atIdx + 1 && !isAsciiLetter(text.charCodeAt(end - 1))) {
+        end--;
+      }
+      let letterStart = end;
+      while (letterStart > atIdx + 1 && isAsciiLetter(text.charCodeAt(letterStart - 1))) {
+        letterStart--;
+      }
+      if (
+        end - letterStart >= 2 &&
+        letterStart > atIdx + 2 &&
+        text.charCodeAt(letterStart - 1) === 46
+      ) {
+        matchEnd = end;
+        break;
+      }
+      scan = letterStart;
+    }
+
+    if (localStart < atIdx && matchEnd !== -1) {
+      parts.push(text.slice(cursor, localStart));
+      cursor = matchEnd;
+      searchFrom = matchEnd;
+    } else {
+      searchFrom = domainEnd;
+    }
+  }
+
+  if (cursor === 0) return text;
+  parts.push(text.slice(cursor));
+  return parts.join("");
+}
+
 /**
  * Clean a single release-note line, dropping boilerplate, trailers, URLs, and emails.
  */
 export function cleanSummaryLine(line: string): string | null {
-  let text = compactWhitespace(line.replace(/^[\s>*#•\-–—]+/, ""));
+  const boundedLine =
+    line.length > MAX_SUMMARY_LINE_INPUT_CHARS
+      ? line.slice(0, MAX_SUMMARY_LINE_INPUT_CHARS)
+      : line;
+  let text = compactWhitespace(boundedLine.replace(/^[\s>*#•\-–—]+/, ""));
   if (!text) return null;
 
   const normalized = text.toLowerCase();
@@ -128,9 +249,8 @@ export function cleanSummaryLine(line: string): string | null {
       /\b(?:co-authored-by|signed-off-by|reviewed-by|acked-by|tested-by|reported-by|assisted-by)\s*:.*$/gi,
       ""
     )
-    .replace(/https?:\/\/\S+/gi, "")
-    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "")
-    .replace(/\s*\[\s*[0-9a-f]{7,40}\s*\]/gi, "");
+    .replace(/https?:\/\/\S+/gi, "");
+  text = stripEmails(text).replace(/\s*\[\s*[0-9a-f]{7,40}\s*\]/gi, "");
 
   text = compactWhitespace(text);
   if (text.length < 12) return null;
