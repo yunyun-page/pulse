@@ -4,8 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import React, { type ReactElement } from "react";
+import { NextRequest } from "next/server";
+import { GET as getUpdatesApi } from "@/app/api/updates/route";
 import { FeedPageShell } from "./FeedPageShell";
-import { DEFAULT_PAGE_SIZE } from "@/lib/feedQuery";
+import {
+  buildFeedQueryKey,
+  DEFAULT_PAGE_SIZE,
+  getDefaultPinnedVendors,
+} from "@/lib/feedQuery";
+import type { FeedFilterState } from "@/lib/feedFilterParams";
 import type { StoreData, UpdateItem } from "@/lib/types";
 
 (globalThis as { React?: typeof React }).React = React;
@@ -166,6 +173,113 @@ describe("FeedPageShell SSR slicing regression", () => {
           (item) => item.track === "rumor" && item.rumor?.credibility === "high"
         )
       );
+    });
+  });
+
+  test("passes initialEtag matching GET /api/updates across default, ko, hub, and subscribed views", async () => {
+    await with250ItemStore(async () => {
+      const scenarios: Array<{
+        label: string;
+        shellProps: Parameters<typeof FeedPageShell>[0];
+      }> = [
+        {
+          label: "default ai en",
+          shellProps: {
+            domain: "ai",
+            locale: "en",
+            clientKey: "ai",
+            title: "Pulse · AI",
+            description: "AI releases",
+            path: "/ai",
+          },
+        },
+        {
+          label: "korean ai",
+          shellProps: {
+            domain: "ai",
+            locale: "ko",
+            clientKey: "ko-ai",
+            title: "Pulse · AI",
+            description: "AI releases",
+            path: "/ko/ai",
+          },
+        },
+        {
+          label: "vendor hub",
+          shellProps: {
+            domain: "ai",
+            locale: "en",
+            clientKey: "ai-openai",
+            hub: {
+              vendor: "OpenAI",
+              slug: "openai",
+              domain: "ai",
+              routePrefix: "/ai",
+              path: "/ai/openai",
+              sourceNames: ["OpenAI"],
+              description: "OpenAI releases",
+            },
+          },
+        },
+        {
+          label: "deep-linked subscribed",
+          shellProps: {
+            domain: "ai",
+            locale: "en",
+            clientKey: "ai-sub",
+            title: "Pulse · AI",
+            description: "AI releases",
+            path: "/ai",
+            searchParams: Promise.resolve({ subscribed: "1" }),
+          },
+        },
+        {
+          label: "deep-linked rumor high",
+          shellProps: {
+            domain: "ai",
+            locale: "en",
+            clientKey: "ai-rumor",
+            title: "Pulse · AI",
+            description: "AI releases",
+            path: "/ai",
+            searchParams: Promise.resolve({ track: "rumor", credibility: "high" }),
+          },
+        },
+      ];
+
+      for (const { label, shellProps } of scenarios) {
+        const element = (await FeedPageShell(shellProps)) as ReactElement<{
+          children: ReactElement[];
+        }>;
+        const feedClientEl = element.props.children[1] as ReactElement<{
+          initialEtag?: string;
+          initialFilters: FeedFilterState;
+        }>;
+        const initialEtag = feedClientEl.props.initialEtag;
+        assert.ok(initialEtag, `${label}: expected non-empty initialEtag`);
+
+        const queryKey = buildFeedQueryKey({
+          domain: shellProps.domain,
+          locale: shellProps.locale ?? "en",
+          filters: feedClientEl.props.initialFilters,
+          vendorScope: shellProps.hub?.vendor,
+          pinnedVendors: getDefaultPinnedVendors(shellProps.domain),
+        });
+        const apiUrl = `http://localhost/api/updates?${queryKey}&offset=0&limit=${DEFAULT_PAGE_SIZE}`;
+
+        const res200 = await getUpdatesApi(new NextRequest(apiUrl));
+        assert.equal(res200.status, 200, `${label}: expected 200`);
+        assert.equal(
+          initialEtag,
+          res200.headers.get("ETag"),
+          `${label}: SSR initialEtag must match GET /api/updates ETag`
+        );
+
+        const res304 = await getUpdatesApi(
+          new NextRequest(apiUrl, { headers: { "if-none-match": initialEtag } })
+        );
+        assert.equal(res304.status, 304, `${label}: expected 304 with SSR ETag`);
+      }
     });
   });
 });

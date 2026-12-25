@@ -1,6 +1,7 @@
 import { UpdateFeedClient } from "./UpdateFeedClient";
 import { APP_BUILD_ID } from "@/lib/build-info";
 import {
+  computeQueryEtag,
   prepareInitialFeedData,
   type RawSearchParams,
 } from "@/lib/feedQuery";
@@ -51,6 +52,7 @@ export async function FeedPageShell({
   const evaluator = resolveEvaluatorInfo(store);
   const {
     initialFilters,
+    initialQuery,
     initialUpdates,
     initialTotal,
     initialHasMore,
@@ -62,6 +64,13 @@ export async function FeedPageShell({
     domain,
     hub,
     searchParams: resolvedSearchParams,
+  });
+  const initialEtag = await computeQueryEtag({
+    domain,
+    lastSyncedAt: store.lastSyncedAt,
+    query: initialQuery,
+    locale,
+    buildId: APP_BUILD_ID,
   });
   const clientUpdates = initialUpdates.map((item) =>
     projectClientUpdate(item, locale)
@@ -108,6 +117,7 @@ export async function FeedPageShell({
         sources={getSourcesByDomain(domain)}
         evaluator={evaluator}
         initialBuildId={APP_BUILD_ID}
+        initialEtag={initialEtag}
       />
     </>
   );

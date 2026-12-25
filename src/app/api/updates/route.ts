@@ -27,16 +27,12 @@ export async function GET(request: NextRequest) {
   const query = parseUpdatesApiQuery(searchParams);
 
   const store = await readStore(domain);
-  const evaluator = resolveEvaluatorInfo(store);
-
-  const result = queryFeedUpdates(store.updates, query);
 
   const etag = await computeQueryEtag({
     domain,
     lastSyncedAt: store.lastSyncedAt,
     query,
     locale,
-    total: result.total,
     buildId: APP_BUILD_ID,
   });
 
@@ -47,6 +43,8 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const evaluator = resolveEvaluatorInfo(store);
+  const result = queryFeedUpdates(store.updates, query);
   const updates = result.updates.map((item) => projectClientUpdate(item, locale));
 
   return NextResponse.json(

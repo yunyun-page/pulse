@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  computeQueryEtag,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
+  parseUpdatesApiQuery,
   type FeedCounts,
 } from "@/lib/feedQuery";
+import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n/config";
 import type {
   ClientUpdateItem,
+  Domain,
   EvaluatorInfo,
   LocalizedFields,
   SyncSourceReport,
-  UpdateItem,
 } from "@/lib/types";
 
 export type { EvaluatorInfo };
@@ -167,6 +170,10 @@ export function parseUpdatesResponse(raw: unknown): UpdatesResponse | null {
 export interface UseFeedPollingArgs {
   /** Canonical query string for the active filter slice (without offset/limit). */
   activeQueryKey: string;
+  /** Initial SSR canonical query string (used to seed the SSR ETag). */
+  initialQueryKey?: string;
+  /** Initial SSR ETag matching `offset=0&limit=DEFAULT_PAGE_SIZE`. */
+  initialEtag?: string;
   /** Number of items currently loaded in the active slice (used to size the poll window). */
   loadedCount: number;
   initialLastSyncedAt: string | null;
@@ -197,11 +204,52 @@ export interface UseFeedPollingResult {
   recordResponseMetadata: (args: RecordResponseMetaArgs) => void;
 }
 
+interface CleanQueryVersion {
+  lastSyncedAt: string | null;
+  buildId: string;
+}
+
 function buildPollUrl(queryKey: string, limit: number): string {
   const params = new URLSearchParams(queryKey);
   params.set("offset", "0");
   params.set("limit", String(limit));
   return `/api/updates?${params.toString()}`;
+}
+
+export async function deriveExpandedPollEtag(args: {
+  queryKey: string;
+  limit: number;
+  lastSyncedAt: string | null;
+  buildId: string;
+}): Promise<string | undefined> {
+  if (
+    typeof crypto === "undefined" ||
+    typeof crypto?.subtle?.digest !== "function"
+  ) {
+    return undefined;
+  }
+  const params = new URLSearchParams(args.queryKey);
+  params.set("offset", "0");
+  params.set("limit", String(args.limit));
+
+  const rawDomain = params.get("domain");
+  const domain: Domain =
+    rawDomain === "hardware" || rawDomain === "compute" ? "hardware" : "ai";
+  const rawLocale = params.get("locale");
+  const locale: Locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
+  const query = parseUpdatesApiQuery(params);
+
+  try {
+    return await computeQueryEtag({
+      domain,
+      lastSyncedAt: args.lastSyncedAt,
+      query,
+      locale,
+      buildId: args.buildId,
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -217,6 +265,8 @@ function buildPollUrl(queryKey: string, limit: number): string {
  */
 export function useFeedPolling({
   activeQueryKey,
+  initialQueryKey,
+  initialEtag,
   loadedCount,
   initialLastSyncedAt,
   initialSyncLogs,
@@ -236,7 +286,26 @@ export function useFeedPolling({
   const isPollingRef = useRef(false);
   const mountedRef = useRef(true);
   const abortRef = useRef<AbortController | null>(null);
-  const etagByUrlRef = useRef<Map<string, string>>(new Map());
+  const etagByUrlRef = useRef<Map<string, string> | null>(null);
+  const queryVersionRef = useRef<Map<string, CleanQueryVersion | null> | null>(
+    null
+  );
+  if (etagByUrlRef.current === null) {
+    const initialMap = new Map<string, string>();
+    const seedQueryKey = initialQueryKey ?? activeQueryKey;
+    if (initialEtag) {
+      initialMap.set(buildPollUrl(seedQueryKey, DEFAULT_PAGE_SIZE), initialEtag);
+    }
+    etagByUrlRef.current = initialMap;
+  }
+  if (queryVersionRef.current === null) {
+    const versionMap = new Map<string, CleanQueryVersion | null>();
+    versionMap.set(initialQueryKey ?? activeQueryKey, {
+      lastSyncedAt: initialLastSyncedAt,
+      buildId: initialBuildId,
+    });
+    queryVersionRef.current = versionMap;
+  }
   const lastSyncedAtRef = useRef<string | null>(initialLastSyncedAt);
   const lastFetchedAtRef = useRef<number>(Date.now());
   const onPollDataRef = useRef(onPollData);
@@ -252,11 +321,46 @@ export function useFeedPolling({
 
   const recordResponseMetadata = useCallback(
     ({ queryKey, offset, limit, etag, data }: RecordResponseMetaArgs) => {
-      if (offset === 0 && etag) {
-        etagByUrlRef.current.set(buildPollUrl(queryKey, limit), etag);
+      const etagMap = etagByUrlRef.current!;
+      const versionMap = queryVersionRef.current!;
+      const buildChanged = Boolean(
+        data.buildId && initialBuildId && data.buildId !== initialBuildId
+      );
+
+      if (offset === 0) {
+        if (etag) {
+          etagMap.set(buildPollUrl(queryKey, limit), etag);
+        }
+        if (buildChanged) {
+          versionMap.set(queryKey, null);
+        } else {
+          versionMap.set(queryKey, {
+            lastSyncedAt:
+              data.lastSyncedAt !== undefined
+                ? data.lastSyncedAt
+                : lastSyncedAtRef.current,
+            buildId: data.buildId ?? initialBuildId,
+          });
+        }
+      } else {
+        const prevVersion = versionMap.get(queryKey);
+        const sameSync =
+          prevVersion !== undefined &&
+          prevVersion !== null &&
+          data.lastSyncedAt !== undefined &&
+          data.lastSyncedAt === prevVersion.lastSyncedAt;
+        const sameBuild =
+          prevVersion !== undefined &&
+          prevVersion !== null &&
+          !buildChanged &&
+          (data.buildId === undefined || data.buildId === prevVersion.buildId);
+        if (!sameSync || !sameBuild) {
+          versionMap.set(queryKey, null);
+        }
       }
+
       if (!mountedRef.current) return;
-      if (data.buildId && initialBuildId && data.buildId !== initialBuildId) {
+      if (buildChanged && data.buildId) {
         setAvailableBuildId(data.buildId);
       }
       if (
@@ -283,12 +387,32 @@ export function useFeedPolling({
     );
     setPollStatus("refreshing");
     try {
+      const etagMap = etagByUrlRef.current!;
+      const versionMap = queryVersionRef.current!;
       const pollLimit = Math.min(
         MAX_PAGE_SIZE,
         Math.max(DEFAULT_PAGE_SIZE, loadedCount)
       );
       const url = buildPollUrl(activeQueryKey, pollLimit);
-      const cachedEtag = etagByUrlRef.current.get(url);
+      let cachedEtag = etagMap.get(url);
+      if (!cachedEtag && pollLimit > DEFAULT_PAGE_SIZE) {
+        const cleanVersion = versionMap.get(activeQueryKey);
+        if (
+          cleanVersion &&
+          cleanVersion.lastSyncedAt === lastSyncedAtRef.current &&
+          cleanVersion.buildId === initialBuildId
+        ) {
+          cachedEtag = await deriveExpandedPollEtag({
+            queryKey: activeQueryKey,
+            limit: pollLimit,
+            lastSyncedAt: cleanVersion.lastSyncedAt,
+            buildId: cleanVersion.buildId,
+          });
+          if (cachedEtag) {
+            etagMap.set(url, cachedEtag);
+          }
+        }
+      }
       const res = await fetch(url, {
         cache: "no-cache",
         headers: cachedEtag ? { "If-None-Match": cachedEtag } : undefined,
@@ -310,15 +434,18 @@ export function useFeedPolling({
 
       const nextEtag = res.headers.get("ETag");
       if (nextEtag) {
-        etagByUrlRef.current.set(url, nextEtag);
+        etagMap.set(url, nextEtag);
       }
       const data = parseUpdatesResponse(await res.json());
       if (!data) throw new Error("Poll failed: malformed response");
 
+      const buildChanged = Boolean(
+        data.buildId && initialBuildId && data.buildId !== initialBuildId
+      );
       const unchanged =
         data.lastSyncedAt !== undefined &&
         data.lastSyncedAt === lastSyncedAtRef.current &&
-        (!data.buildId || !initialBuildId || data.buildId === initialBuildId);
+        !buildChanged;
       if (!unchanged && mountedRef.current) {
         if (Array.isArray(data.syncLogs)) setSyncLogs(data.syncLogs);
         if (data.lastSyncedAt !== undefined) {
@@ -328,8 +455,17 @@ export function useFeedPolling({
         if (data.evaluator) setEvaluator(data.evaluator);
         onPollDataRef.current?.(data, activeQueryKey);
       }
-      if (data.buildId && initialBuildId && data.buildId !== initialBuildId) {
+      if (buildChanged && data.buildId) {
+        versionMap.set(activeQueryKey, null);
         if (mountedRef.current) setAvailableBuildId(data.buildId);
+      } else {
+        versionMap.set(activeQueryKey, {
+          lastSyncedAt:
+            data.lastSyncedAt !== undefined
+              ? data.lastSyncedAt
+              : lastSyncedAtRef.current,
+          buildId: data.buildId ?? initialBuildId,
+        });
       }
 
       if (mountedRef.current) {
