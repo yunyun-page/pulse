@@ -412,7 +412,6 @@ export function installDomEnvironment(): DomTestEnvironment {
   }
 
   const doc = new FakeDocument();
-  const scrollListeners = new Set<(event: unknown) => void>();
   const windowListeners = new Map<string, Set<(event: unknown) => void>>();
   let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
   let nextRafId = 1;
@@ -481,10 +480,6 @@ export function installDomEnvironment(): DomTestEnvironment {
       return scrollY;
     },
     addEventListener(type: string, cb: (event: unknown) => void) {
-      if (type === "scroll") {
-        scrollListeners.add(cb);
-        return;
-      }
       let set = windowListeners.get(type);
       if (!set) {
         set = new Set();
@@ -493,10 +488,6 @@ export function installDomEnvironment(): DomTestEnvironment {
       set.add(cb);
     },
     removeEventListener(type: string, cb: (event: unknown) => void) {
-      if (type === "scroll") {
-        scrollListeners.delete(cb);
-        return;
-      }
       windowListeners.get(type)?.delete(cb);
     },
     requestAnimationFrame(cb: FrameRequestCallback) {
@@ -575,7 +566,6 @@ export function installDomEnvironment(): DomTestEnvironment {
       return [...intervals.values()].map((entry) => entry.delay);
     },
     cleanup() {
-      scrollListeners.clear();
       windowListeners.clear();
       rafQueue = [];
       intervals.clear();
