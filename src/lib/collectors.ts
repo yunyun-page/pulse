@@ -1,3 +1,6 @@
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { Agent } from "undici";
 import { XMLParser } from "fast-xml-parser";
 import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
 import { sanitizeHttpUrl } from "./url";
@@ -166,63 +169,355 @@ async function readResponseTextWithLimit(
   return text;
 }
 
-export async function fetchText(
-  url: string,
-  validators?: ConditionalValidators,
-  maxBytes: number = DEFAULT_MAX_RESPONSE_BYTES
-): Promise<FetchTextResult> {
-  const headers: Record<string, string> = { ...REQUEST_HEADERS };
-  const prevEtag = validators?.etag?.trim() || undefined;
-  const prevLastModified = validators?.lastModified?.trim() || undefined;
-  if (prevEtag) {
-    headers["If-None-Match"] = prevEtag;
+const FETCH_TIMEOUT_MS = 10_000;
+const MAX_REDIRECT_HOPS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+export interface PinnedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+export interface FetchTextOptions {
+  lookup?: (hostname: string) => Promise<PinnedAddress[]>;
+  timeoutMs?: number;
+  maxRedirects?: number;
+  maxBytes?: number;
+}
+
+type UndiciRequestInit = RequestInit & {
+  dispatcher?: Agent;
+};
+
+function stripBracketsAndZone(rawHost: string): string {
+  let host = rawHost.trim();
+  if (host.startsWith("[") && host.endsWith("]")) {
+    host = host.slice(1, -1);
   }
-  if (prevLastModified) {
-    headers["If-Modified-Since"] = prevLastModified;
+  const zoneIdx = host.indexOf("%");
+  if (zoneIdx !== -1) {
+    host = host.slice(0, zoneIdx);
+  }
+  return host;
+}
+
+function parseIpv4Octets(ip: string): [number, number, number, number] | null {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return null;
+  const octets: number[] = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    octets.push(n);
+  }
+  return [octets[0], octets[1], octets[2], octets[3]];
+}
+
+function isBlockedIpv4(ip: string): boolean {
+  const octets = parseIpv4Octets(ip);
+  if (!octets) return true;
+  const [a, b] = octets;
+
+  if (a === 0) return true; // 0.0.0.0/8 (unspecified)
+  if (a === 10) return true; // 10.0.0.0/8 (RFC1918)
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT)
+  if (a === 127) return true; // 127.0.0.0/8 (loopback)
+  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / metadata)
+  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12 (RFC1918)
+  if (a === 192 && b === 168) return true; // 192.168.0.0/16 (RFC1918)
+  if (a >= 224) return true; // 224.0.0.0/4 (multicast) & 240.0.0.0/4 (reserved/broadcast)
+
+  return false;
+}
+
+function parseIpv6ToBigInt(ip: string): bigint | null {
+  let addr = ip.toLowerCase();
+
+  // Handle embedded dotted-quad IPv4 suffix (e.g., ::ffff:127.0.0.1)
+  if (addr.includes(".")) {
+    const lastColon = addr.lastIndexOf(":");
+    if (lastColon === -1) return null;
+    const ipv4Part = addr.slice(lastColon + 1);
+    const octets = parseIpv4Octets(ipv4Part);
+    if (!octets) return null;
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${high}:${low}`;
   }
 
-  const res = await fetch(url, {
-    headers,
-    signal: AbortSignal.timeout(10000),
-  });
+  const doubleColonParts = addr.split("::");
+  if (doubleColonParts.length > 2) return null;
 
-  const responseEtag = res.headers.get("etag")?.trim() || undefined;
-  const responseLastModified = res.headers.get("last-modified")?.trim() || undefined;
+  const leftGroups = doubleColonParts[0] ? doubleColonParts[0].split(":") : [];
+  const rightGroups =
+    doubleColonParts.length === 2 && doubleColonParts[1]
+      ? doubleColonParts[1].split(":")
+      : [];
 
-  if (res.status === 304) {
-    return {
-      notModified: true,
-      etag: responseEtag ?? prevEtag,
-      lastModified: responseLastModified ?? prevLastModified,
+  let groups: string[];
+  if (doubleColonParts.length === 2) {
+    const missing = 8 - (leftGroups.length + rightGroups.length);
+    if (missing < 1) return null;
+    groups = [...leftGroups, ...Array<string>(missing).fill("0"), ...rightGroups];
+  } else {
+    if (leftGroups.length !== 8) return null;
+    groups = leftGroups;
+  }
+
+  let value = 0n;
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    value = (value << 16n) | BigInt(parseInt(group, 16));
+  }
+  return value;
+}
+
+function isBlockedIpv6(ip: string): boolean {
+  const value = parseIpv6ToBigInt(ip);
+  if (value === null) return true;
+
+  if (value === 0n) return true; // :: (unspecified)
+  if (value === 1n) return true; // ::1 (loopback)
+  if ((value >> 32n) === 0xffffn) return true; // ::ffff:0:0/96 (IPv4-mapped IPv6)
+  if ((value >> 118n) === 0x3fan) return true; // fe80::/10 (link-local)
+  if ((value >> 121n) === 0x7en) return true; // fc00::/7 (unique local)
+  if ((value >> 120n) === 0xffn) return true; // ff00::/8 (multicast)
+
+  return false;
+}
+
+export function isBlockedIp(rawIp: string): boolean {
+  const normalized = stripBracketsAndZone(rawIp);
+  const family = isIP(normalized);
+  if (family === 4) return isBlockedIpv4(normalized);
+  if (family === 6) return isBlockedIpv6(normalized);
+  return true;
+}
+
+function parseAndValidateHttpsUrl(rawUrl: string, baseUrl?: URL): URL {
+  let parsed: URL;
+  try {
+    parsed = baseUrl ? new URL(rawUrl, baseUrl) : new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid URL: ${rawUrl}`);
+  }
+
+  if (parsed.protocol !== "https:") {
+    throw new Error(`Blocked unsafe URL scheme "${parsed.protocol}" (only https: is allowed)`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Blocked URL with embedded credentials");
+  }
+  if (!parsed.hostname) {
+    throw new Error("Blocked URL with empty hostname");
+  }
+  return parsed;
+}
+
+async function defaultDnsLookup(hostname: string): Promise<PinnedAddress[]> {
+  const records = await dnsLookup(hostname, { all: true, verbatim: true });
+  return records
+    .filter((r): r is { address: string; family: 4 | 6 } => r.family === 4 || r.family === 6)
+    .map((r) => ({ address: r.address, family: r.family }));
+}
+
+async function resolveWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(signal.reason ?? new Error("Request timed out"));
     };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function resolveAndValidateHost(
+  hostname: string,
+  lookupFn: (hostname: string) => Promise<PinnedAddress[]>,
+  signal: AbortSignal
+): Promise<PinnedAddress[]> {
+  const host = stripBracketsAndZone(hostname);
+  const literalFamily = isIP(host);
+  if (literalFamily === 4 || literalFamily === 6) {
+    if (isBlockedIp(host)) {
+      throw new Error(`Blocked private or reserved IP address: ${host}`);
+    }
+    return [{ address: host, family: literalFamily }];
   }
 
-  if (!res.ok) {
-    await res.body?.cancel?.().catch(() => {});
-    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  const resolved = await resolveWithAbort(lookupFn(host), signal);
+  if (!resolved.length) {
+    throw new Error(`DNS resolution returned no addresses for host: ${host}`);
   }
 
-  const rawContentLength = res.headers.get("content-length")?.trim();
-  if (rawContentLength && /^\d+$/.test(rawContentLength)) {
-    const contentLength = Number(rawContentLength);
-    if (contentLength > maxBytes) {
-      await res.body?.cancel?.().catch(() => {});
+  for (const record of resolved) {
+    if (isBlockedIp(record.address)) {
       throw new Error(
-        `Response too large: Content-Length ${contentLength} exceeds ${maxBytes} byte limit`
+        `Blocked resolved private or reserved IP address "${record.address}" for host "${host}"`
       );
     }
   }
 
-  return {
-    notModified: false,
-<<<<<<< HEAD
-    text: await readResponseTextWithLimit(res, MAX_RESPONSE_BYTES),
-=======
-    text: await readResponseTextWithLimit(res, maxBytes),
->>>>>>> origin/stitch/fix-collector-response-size-limit-jm1-8dbefb4b-5969-45b8-bc6a-e6d8154dfff7
-    etag: responseEtag,
-    lastModified: responseLastModified,
-  };
+  return resolved;
+}
+
+function createPinnedAgent(expectedHost: string, addresses: PinnedAddress[]): Agent {
+  const normalizedExpected = expectedHost.toLowerCase();
+  return new Agent({
+    connect: {
+      lookup(hostname, options, callback) {
+        if (stripBracketsAndZone(hostname).toLowerCase() !== normalizedExpected) {
+          callback(
+            new Error(`Unexpected DNS lookup for "${hostname}" (expected "${expectedHost}")`),
+            "",
+            4
+          );
+          return;
+        }
+
+        const requestedFamily =
+          typeof options === "object" && options !== null ? options.family : options;
+        const filtered =
+          requestedFamily === 4 || requestedFamily === 6
+            ? addresses.filter((a) => a.family === requestedFamily)
+            : addresses;
+
+        if (!filtered.length) {
+          callback(
+            new Error(`No validated IPv${requestedFamily} address available for "${hostname}"`),
+            "",
+            4
+          );
+          return;
+        }
+
+        const wantAll = typeof options === "object" && options !== null && Boolean(options.all);
+        if (wantAll) {
+          callback(null, filtered);
+        } else {
+          callback(null, filtered[0].address, filtered[0].family);
+        }
+      },
+    },
+  });
+}
+
+export async function fetchText(
+  url: string,
+  validators?: ConditionalValidators,
+  optionsOrMaxBytes?: FetchTextOptions | number
+): Promise<FetchTextResult> {
+  const options = typeof optionsOrMaxBytes === "object" ? optionsOrMaxBytes : undefined;
+  const maxBytes =
+    typeof optionsOrMaxBytes === "number"
+      ? optionsOrMaxBytes
+      : options?.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+  const lookupFn = options?.lookup ?? defaultDnsLookup;
+  const timeoutMs = options?.timeoutMs ?? FETCH_TIMEOUT_MS;
+  const maxRedirects = options?.maxRedirects ?? MAX_REDIRECT_HOPS;
+  const signal = AbortSignal.timeout(timeoutMs);
+
+  const prevEtag = validators?.etag?.trim() || undefined;
+  const prevLastModified = validators?.lastModified?.trim() || undefined;
+
+  let currentUrl = parseAndValidateHttpsUrl(url);
+  let includeConditionalHeaders = true;
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    signal.throwIfAborted();
+    const expectedHost = stripBracketsAndZone(currentUrl.hostname);
+    const pinnedAddresses = await resolveAndValidateHost(currentUrl.hostname, lookupFn, signal);
+
+    const headers: Record<string, string> = { ...REQUEST_HEADERS };
+    if (includeConditionalHeaders) {
+      if (prevEtag) {
+        headers["If-None-Match"] = prevEtag;
+      }
+      if (prevLastModified) {
+        headers["If-Modified-Since"] = prevLastModified;
+      }
+    }
+
+    const agent = createPinnedAgent(expectedHost, pinnedAddresses);
+    try {
+      const fetchInit: UndiciRequestInit = {
+        headers,
+        redirect: "manual",
+        signal,
+        dispatcher: agent,
+      };
+      const res = await fetch(currentUrl.toString(), fetchInit);
+
+      if (REDIRECT_STATUSES.has(res.status)) {
+        await res.body?.cancel().catch(() => {});
+        if (hop >= maxRedirects) {
+          throw new Error(`Too many redirects (exceeded maximum of ${maxRedirects} hops)`);
+        }
+
+        const location = res.headers.get("location")?.trim();
+        if (!location) {
+          throw new Error(`HTTP ${res.status} redirect missing Location header`);
+        }
+
+        const nextUrl = parseAndValidateHttpsUrl(location, currentUrl);
+        if (nextUrl.origin !== currentUrl.origin) {
+          includeConditionalHeaders = false;
+        }
+        currentUrl = nextUrl;
+        continue;
+      }
+
+      const responseEtag = res.headers.get("etag")?.trim() || undefined;
+      const responseLastModified = res.headers.get("last-modified")?.trim() || undefined;
+
+      if (res.status === 304) {
+        await res.body?.cancel().catch(() => {});
+        return {
+          notModified: true,
+          etag: responseEtag ?? prevEtag,
+          lastModified: responseLastModified ?? prevLastModified,
+        };
+      }
+
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      }
+
+      const rawContentLength = res.headers.get("content-length")?.trim();
+      if (rawContentLength && /^\d+$/.test(rawContentLength)) {
+        const contentLength = Number(rawContentLength);
+        if (contentLength > maxBytes) {
+          await res.body?.cancel?.().catch(() => {});
+          throw new Error(
+            `Response too large: Content-Length ${contentLength} exceeds ${maxBytes} byte limit`
+          );
+        }
+      }
+
+      return {
+        notModified: false,
+        text: await readResponseTextWithLimit(res, maxBytes),
+        etag: responseEtag,
+        lastModified: responseLastModified,
+      };
+    } finally {
+      await agent.close().catch(() => {});
+    }
+  }
+
+  throw new Error(`Too many redirects (exceeded maximum of ${maxRedirects} hops)`);
 }
 
 export interface ParseRssOrAtomOptions {

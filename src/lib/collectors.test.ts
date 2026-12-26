@@ -11,9 +11,11 @@ import {
   DEFAULT_MAX_RESPONSE_BYTES,
   fetchText,
   formatPricePerMillion,
+  isBlockedIp,
   MAX_RESPONSE_BYTES,
   parseRssOrAtomFeed,
   type CollectSourceOutput,
+  type PinnedAddress,
 } from "./collectors";
 import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
 import type { RawCandidate, SourceConfig, SourceSnapshot, SourceType } from "./types";
@@ -398,55 +400,71 @@ test("benchmark: two consecutive sync passes transfer 0 body bytes and run faste
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  const baseUrl = `http://127.0.0.1:${port}`;
+  const localBaseUrl = `http://127.0.0.1:${port}`;
+  const publicBaseUrl = "https://example.com";
   const sources = Object.entries(routes).map(([path, r]) =>
-    makeSource(r.type, `${baseUrl}${path}`)
+    makeSource(r.type, `${publicBaseUrl}${path}`)
   );
 
+  const realFetch = globalThis.fetch;
   try {
-    // Pass 1: Cold sync (HTTP 200 for all 6 collector types)
-    currentPassBytes = 0;
-    const pass1Start = performance.now();
-    const pass1Outputs = await Promise.all(
-      sources.map((src) => collectFromSource(src, undefined, 10))
+    await withMockFetch(
+      async (input, init) => {
+        const reqUrl = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+        );
+        return realFetch(`${localBaseUrl}${reqUrl.pathname}${reqUrl.search}`, {
+          headers: init?.headers,
+          redirect: init?.redirect,
+          signal: init?.signal,
+        });
+      },
+      async () => {
+        // Pass 1: Cold sync (HTTP 200 for all 6 collector types)
+        currentPassBytes = 0;
+        const pass1Start = performance.now();
+        const pass1Outputs = await Promise.all(
+          sources.map((src) => collectFromSource(src, undefined, 10))
+        );
+        const pass1Ms = performance.now() - pass1Start;
+        const pass1Bytes = currentPassBytes;
+
+        assert.ok(pass1Bytes > 100_000, `Expected >100KB on pass 1, got ${pass1Bytes}`);
+        assert.equal(status304Count, 0);
+        for (const out of pass1Outputs) {
+          assert.ok(out.fetchedCount > 0);
+          assert.ok(out.candidates.length > 0);
+          assert.ok(out.nextSnapshot.etag);
+          assert.ok(out.nextSnapshot.lastModified);
+        }
+
+        // Pass 2: Warm sync (HTTP 304 for all 6 collector types)
+        currentPassBytes = 0;
+        const pass2Start = performance.now();
+        const pass2Outputs = await Promise.all(
+          sources.map((src, idx) => collectFromSource(src, pass1Outputs[idx].nextSnapshot, 10))
+        );
+        const pass2Ms = performance.now() - pass2Start;
+        const pass2Bytes = currentPassBytes;
+
+        assert.equal(status304Count, sources.length);
+        assert.equal(pass2Bytes, 0);
+        assert.ok(pass2Bytes < pass1Bytes, `Expected pass2Bytes (${pass2Bytes}) < pass1Bytes (${pass1Bytes})`);
+        assert.ok(pass2Ms < pass1Ms, `Expected pass2Ms (${pass2Ms.toFixed(2)}ms) < pass1Ms (${pass1Ms.toFixed(2)}ms)`);
+
+        for (let i = 0; i < sources.length; i++) {
+          assert.deepEqual(pass2Outputs[i].candidates, []);
+          assert.equal(pass2Outputs[i].fetchedCount, 0);
+          assert.deepEqual(pass2Outputs[i].nextSnapshot.seenIds, pass1Outputs[i].nextSnapshot.seenIds);
+          assert.equal(pass2Outputs[i].nextSnapshot.lastHash, pass1Outputs[i].nextSnapshot.lastHash);
+          assert.equal(pass2Outputs[i].nextSnapshot.etag, pass1Outputs[i].nextSnapshot.etag);
+          assert.equal(
+            pass2Outputs[i].nextSnapshot.lastModified,
+            pass1Outputs[i].nextSnapshot.lastModified
+          );
+        }
+      }
     );
-    const pass1Ms = performance.now() - pass1Start;
-    const pass1Bytes = currentPassBytes;
-
-    assert.ok(pass1Bytes > 100_000, `Expected >100KB on pass 1, got ${pass1Bytes}`);
-    assert.equal(status304Count, 0);
-    for (const out of pass1Outputs) {
-      assert.ok(out.fetchedCount > 0);
-      assert.ok(out.candidates.length > 0);
-      assert.ok(out.nextSnapshot.etag);
-      assert.ok(out.nextSnapshot.lastModified);
-    }
-
-    // Pass 2: Warm sync (HTTP 304 for all 6 collector types)
-    currentPassBytes = 0;
-    const pass2Start = performance.now();
-    const pass2Outputs = await Promise.all(
-      sources.map((src, idx) => collectFromSource(src, pass1Outputs[idx].nextSnapshot, 10))
-    );
-    const pass2Ms = performance.now() - pass2Start;
-    const pass2Bytes = currentPassBytes;
-
-    assert.equal(status304Count, sources.length);
-    assert.equal(pass2Bytes, 0);
-    assert.ok(pass2Bytes < pass1Bytes, `Expected pass2Bytes (${pass2Bytes}) < pass1Bytes (${pass1Bytes})`);
-    assert.ok(pass2Ms < pass1Ms, `Expected pass2Ms (${pass2Ms.toFixed(2)}ms) < pass1Ms (${pass1Ms.toFixed(2)}ms)`);
-
-    for (let i = 0; i < sources.length; i++) {
-      assert.deepEqual(pass2Outputs[i].candidates, []);
-      assert.equal(pass2Outputs[i].fetchedCount, 0);
-      assert.deepEqual(pass2Outputs[i].nextSnapshot.seenIds, pass1Outputs[i].nextSnapshot.seenIds);
-      assert.equal(pass2Outputs[i].nextSnapshot.lastHash, pass1Outputs[i].nextSnapshot.lastHash);
-      assert.equal(pass2Outputs[i].nextSnapshot.etag, pass1Outputs[i].nextSnapshot.etag);
-      assert.equal(
-        pass2Outputs[i].nextSnapshot.lastModified,
-        pass1Outputs[i].nextSnapshot.lastModified
-      );
-    }
   } finally {
     await new Promise<void>((resolve, reject) =>
       server.close((err) => (err ? reject(err) : resolve()))
@@ -1369,51 +1387,61 @@ test("ReDoS regression: collectFromSource handles 100 KB unclosed <script RSS an
   const unclosedArticleHtml = `<!doctype html><html><body>${"<article>".repeat(10_000)}</body></html>`;
   const unclosedLinkHtml = `<!doctype html><html><body>${'<a href="/changelog/x">'.repeat(5_000)}</body></html>`;
 
-  const server = createServer((req, res) => {
-    if (req.url === "/rss") {
-      res.writeHead(200, { "Content-Type": "application/rss+xml; charset=utf-8" });
-      res.end(rssPayload);
-      return;
+  const publicLookup = async (): Promise<PinnedAddress[]> => [
+    { address: "93.184.216.34", family: 4 },
+  ];
+
+  await withMockFetch(
+    async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/rss")) {
+        return new Response(rssPayload, {
+          status: 200,
+          headers: { "Content-Type": "application/rss+xml; charset=utf-8" },
+        });
+      }
+      if (url.endsWith("/changelog-article")) {
+        return new Response(unclosedArticleHtml, {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+      if (url.endsWith("/changelog-link")) {
+        return new Response(unclosedLinkHtml, {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    },
+    async () => {
+      const tRss = performance.now();
+      const rssOut = await fetchText("https://93.184.216.34/rss", undefined, { lookup: publicLookup });
+      assert.equal(rssOut.notModified, false);
+      if (!rssOut.notModified) {
+        const parsed = parseRssOrAtomFeed(
+          rssOut.text,
+          makeSource("rss", "https://93.184.216.34/rss"),
+          undefined,
+          5,
+          new Date().toISOString()
+        );
+        assert.equal(parsed.candidates.length, 1);
+      }
+      const dtRss = performance.now() - tRss;
+      assert.ok(dtRss < 100, `100KB unclosed <script RSS took ${dtRss.toFixed(2)}ms (expected < 100ms)`);
+
+      const tArticle = performance.now();
+      await collectFromSource(makeSource("html_changelog", "https://93.184.216.34/changelog-article"), undefined, 5);
+      const dtArticle = performance.now() - tArticle;
+      assert.ok(dtArticle < 100, `100KB unclosed <article> HTML took ${dtArticle.toFixed(2)}ms (expected < 100ms)`);
+
+      const tLink = performance.now();
+      await collectFromSource(makeSource("html_changelog", "https://93.184.216.34/changelog-link"), undefined, 5);
+      const dtLink = performance.now() - tLink;
+      assert.ok(dtLink < 100, `100KB unclosed <a> HTML took ${dtLink.toFixed(2)}ms (expected < 100ms)`);
     }
-    if (req.url === "/changelog-article") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(unclosedArticleHtml);
-      return;
-    }
-    if (req.url === "/changelog-link") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(unclosedLinkHtml);
-      return;
-    }
-    res.writeHead(404);
-    res.end();
-  });
-
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  const baseUrl = `http://127.0.0.1:${port}`;
-
-  try {
-    const tRss = performance.now();
-    const rssOut = await collectFromSource(makeSource("rss", `${baseUrl}/rss`), undefined, 5);
-    const dtRss = performance.now() - tRss;
-    assert.equal(rssOut.candidates.length, 1);
-    assert.ok(dtRss < 100, `100KB unclosed <script RSS took ${dtRss.toFixed(2)}ms (expected < 100ms)`);
-
-    const tArticle = performance.now();
-    await collectFromSource(makeSource("html_changelog", `${baseUrl}/changelog-article`), undefined, 5);
-    const dtArticle = performance.now() - tArticle;
-    assert.ok(dtArticle < 100, `100KB unclosed <article> HTML took ${dtArticle.toFixed(2)}ms (expected < 100ms)`);
-
-    const tLink = performance.now();
-    await collectFromSource(makeSource("html_changelog", `${baseUrl}/changelog-link`), undefined, 5);
-    const dtLink = performance.now() - tLink;
-    assert.ok(dtLink < 100, `100KB unclosed <a> HTML took ${dtLink.toFixed(2)}ms (expected < 100ms)`);
-  } finally {
-    await new Promise<void>((resolve, reject) =>
-      server.close((err) => (err ? reject(err) : resolve()))
-    );
-  }
+  );
 });
 
 test("collectFromSource rejects responses exceeding MAX_RESPONSE_BYTES", async () => {
@@ -1425,7 +1453,7 @@ test("collectFromSource rejects responses exceeding MAX_RESPONSE_BYTES", async (
       }),
     async () => {
       await assert.rejects(
-        () => collectFromSource(makeSource("html_changelog"), undefined, 5),
+        () => collectFromSource(makeSource("html_changelog", "https://93.184.216.34/feed"), undefined, 5),
         /too large|exceeds|limit/i
       );
     }
@@ -1435,6 +1463,7 @@ test("collectFromSource rejects responses exceeding MAX_RESPONSE_BYTES", async (
 test("fetchText rejects oversized Content-Length before reading body and cancels stream", async () => {
   let bodyRead = false;
   let bodyCancelled = false;
+  const publicLookup = async (): Promise<PinnedAddress[]> => [{ address: "93.184.216.34", family: 4 }];
 
   await withMockFetch(
     async () =>
@@ -1459,7 +1488,7 @@ test("fetchText rejects oversized Content-Length before reading body and cancels
       }) as unknown as Response,
     async () => {
       await assert.rejects(
-        () => fetchText("https://example.com/oversized", undefined, 1024),
+        () => fetchText("https://example.com/oversized", undefined, { maxBytes: 1024, lookup: publicLookup }),
         /too large|exceeds|limit/i
       );
     }
@@ -1472,6 +1501,7 @@ test("fetchText rejects oversized Content-Length before reading body and cancels
 test("fetchText aborts oversized streamed response without Content-Length and cancels reader", async () => {
   let chunksPulled = 0;
   let streamCancelled = false;
+  const publicLookup = async (): Promise<PinnedAddress[]> => [{ address: "93.184.216.34", family: 4 }];
 
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
@@ -1487,7 +1517,7 @@ test("fetchText aborts oversized streamed response without Content-Length and ca
     async () => new Response(stream, { status: 200 }),
     async () => {
       await assert.rejects(
-        () => fetchText("https://example.com/chunked", undefined, 100),
+        () => fetchText("https://example.com/chunked", undefined, { maxBytes: 100, lookup: publicLookup }),
         /too large|exceeds|limit/i
       );
     }
@@ -1498,6 +1528,8 @@ test("fetchText aborts oversized streamed response without Content-Length and ca
 });
 
 test("fetchText enforces byte limit on null-body fallback mock responses", async () => {
+  const publicLookup = async (): Promise<PinnedAddress[]> => [{ address: "93.184.216.34", family: 4 }];
+
   await withMockFetch(
     async () =>
       ({
@@ -1511,14 +1543,14 @@ test("fetchText enforces byte limit on null-body fallback mock responses", async
         },
       }) as unknown as Response,
     async () => {
-      const okResult = await fetchText("https://example.com/null-body-ok", undefined, 60);
+      const okResult = await fetchText("https://example.com/null-body-ok", undefined, { maxBytes: 60, lookup: publicLookup });
       assert.equal(okResult.notModified, false);
       if (!okResult.notModified) {
         assert.equal(okResult.text, "한글".repeat(10));
       }
 
       await assert.rejects(
-        () => fetchText("https://example.com/null-body-big", undefined, 59),
+        () => fetchText("https://example.com/null-body-big", undefined, { maxBytes: 59, lookup: publicLookup }),
         /too large|exceeds|limit/i
       );
     }
@@ -1526,6 +1558,7 @@ test("fetchText enforces byte limit on null-body fallback mock responses", async
 });
 
 test("fetchText decodes multi-byte UTF-8 characters split across stream chunks within limit", async () => {
+  const publicLookup = async (): Promise<PinnedAddress[]> => [{ address: "93.184.216.34", family: 4 }];
   const payload = "Pulse 업데이트 🚀 정상 동작";
   const encoded = new TextEncoder().encode(payload);
   // Split right inside multi-byte UTF-8 sequences
@@ -1545,7 +1578,7 @@ test("fetchText decodes multi-byte UTF-8 characters split across stream chunks w
   await withMockFetch(
     async () => new Response(stream, { status: 200 }),
     async () => {
-      const result = await fetchText("https://example.com/utf8-split", undefined, encoded.byteLength);
+      const result = await fetchText("https://example.com/utf8-split", undefined, { maxBytes: encoded.byteLength, lookup: publicLookup });
       assert.equal(result.notModified, false);
       if (!result.notModified) {
         assert.equal(result.text, payload);
@@ -1567,61 +1600,440 @@ test("collectFromSource rejects 12 MiB plain and ~12 KiB gzipped RSS payloads wh
     `Expected gzipped wire size (${gzippedBuffer.byteLength}) to be below default cap (${DEFAULT_MAX_RESPONSE_BYTES})`
   );
 
-  const server = createServer((req, res) => {
-    if (req.url === "/plain") {
-      res.writeHead(200, {
-        "Content-Type": "application/rss+xml; charset=utf-8",
-        "Content-Length": String(rawBuffer.byteLength),
-      });
-      res.end(rawBuffer);
-      return;
+  const toDecompressedStream = (compressed: Buffer) => {
+    const compressedStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(compressed));
+        controller.close();
+      },
+    });
+    return compressedStream.pipeThrough(new DecompressionStream("gzip"));
+  };
+
+  await withMockFetch(
+    async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.endsWith("/plain")) {
+        return new Response(rawBuffer, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/rss+xml; charset=utf-8",
+            "Content-Length": String(rawBuffer.byteLength),
+          },
+        });
+      }
+      if (url.endsWith("/gzip")) {
+        return new Response(toDecompressedStream(gzippedBuffer), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/rss+xml; charset=utf-8",
+          },
+        });
+      }
+      if (url.endsWith("/gzip-ok")) {
+        return new Response(toDecompressedStream(smallGzippedBuffer), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/rss+xml; charset=utf-8",
+          },
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    },
+    async () => {
+      const plainSource = makeSource("rss", "https://93.184.216.34/plain");
+      const gzipSource = makeSource("rss", "https://93.184.216.34/gzip");
+      const okGzipSource = makeSource("rss", "https://93.184.216.34/gzip-ok");
+
+      await assert.rejects(
+        () => collectFromSource(plainSource, undefined, 5),
+        /too large|exceeds|limit/i
+      );
+      await assert.rejects(
+        () => collectFromSource(gzipSource, undefined, 5),
+        /too large|exceeds|limit/i
+      );
+
+      const okOut = await collectFromSource(okGzipSource, undefined, 5);
+      assert.equal(okOut.candidates.length, 1);
+      assert.equal(okOut.candidates[0].title, "AI Model Launch");
     }
-    if (req.url === "/gzip") {
-      res.writeHead(200, {
-        "Content-Type": "application/rss+xml; charset=utf-8",
-        "Content-Encoding": "gzip",
-        "Content-Length": String(gzippedBuffer.byteLength),
+  );
+});
+
+test("isBlockedIp rejects all private, loopback, metadata, CGNAT, unspecified, unique-local, and IPv4-mapped IPv6 ranges", () => {
+  const blocked = [
+    // Loopback
+    "127.0.0.1",
+    "127.255.255.254",
+    "::1",
+    "[::1]",
+    // RFC1918
+    "10.0.0.1",
+    "10.255.255.255",
+    "172.16.0.1",
+    "172.31.255.254",
+    "192.168.0.1",
+    "192.168.255.254",
+    // Link-local / cloud metadata
+    "169.254.169.254",
+    "169.254.0.1",
+    "fe80::1",
+    "[fe80::1%eth0]",
+    "febf::1234",
+    // CGNAT
+    "100.64.0.1",
+    "100.127.255.254",
+    // Unspecified
+    "0.0.0.0",
+    "0.1.2.3",
+    "::",
+    // Unique local
+    "fc00::1",
+    "fd12:3456:789a::1",
+    // IPv4-mapped IPv6 (dotted-quad and normalized hex)
+    "::ffff:127.0.0.1",
+    "::ffff:7f00:1",
+    "::ffff:169.254.169.254",
+    "::ffff:93.184.216.34",
+    "[::ffff:7f00:1]",
+    // Multicast / broadcast
+    "224.0.0.1",
+    "255.255.255.255",
+    "ff02::1",
+    // Unparseable / non-IP fails closed
+    "not-an-ip",
+  ];
+
+  for (const ip of blocked) {
+    assert.equal(isBlockedIp(ip), true, `Expected ${ip} to be blocked`);
+  }
+
+  const allowed = [
+    "1.1.1.1",
+    "8.8.8.8",
+    "93.184.216.34",
+    "100.63.255.255",
+    "100.128.0.1",
+    "172.15.255.255",
+    "172.32.0.1",
+    "2606:4700:4700::1111",
+    "2001:4860:4860::8888",
+  ];
+
+  for (const ip of allowed) {
+    assert.equal(isBlockedIp(ip), false, `Expected ${ip} to be allowed`);
+  }
+});
+
+test("fetchText follows safe HTTPS redirects with redirect: manual and strips conditional headers cross-origin", async () => {
+  const seenCalls: Array<{
+    url: string;
+    redirect: RequestRedirect | undefined;
+    headers: Record<string, string>;
+    hasDispatcher: boolean;
+  }> = [];
+
+  const mockLookup = async (hostname: string): Promise<PinnedAddress[]> => {
+    if (hostname === "origin-a.example") return [{ address: "93.184.216.34", family: 4 }];
+    if (hostname === "origin-b.example") return [{ address: "1.1.1.1", family: 4 }];
+    throw new Error(`Unexpected hostname: ${hostname}`);
+  };
+
+  await withMockFetch(
+    async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      seenCalls.push({
+        url,
+        redirect: init?.redirect,
+        headers: { ...((init?.headers ?? {}) as Record<string, string>) },
+        hasDispatcher: Boolean((init as Record<string, unknown> | undefined)?.dispatcher),
       });
-      res.end(gzippedBuffer);
-      return;
+
+      if (url === "https://origin-a.example/start") {
+        return new Response(null, {
+          status: 301,
+          headers: { Location: "/same-origin-next" },
+        });
+      }
+      if (url === "https://origin-a.example/same-origin-next") {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "https://origin-b.example/canonical-feed" },
+        });
+      }
+      if (url === "https://origin-b.example/canonical-feed") {
+        return new Response("canonical-body", {
+          status: 200,
+          headers: { ETag: '"final-etag"' },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    },
+    async () => {
+      const result = await fetchText(
+        "https://origin-a.example/start",
+        {
+          etag: '"v1"',
+          lastModified: "Mon, 21 Dec 2026 00:00:00 GMT",
+        },
+        { lookup: mockLookup }
+      );
+      assert.equal(result.notModified, false);
+      if (!result.notModified) {
+        assert.equal(result.text, "canonical-body");
+        assert.equal(result.etag, '"final-etag"');
+      }
     }
-    if (req.url === "/gzip-ok") {
-      res.writeHead(200, {
-        "Content-Type": "application/rss+xml; charset=utf-8",
-        "Content-Encoding": "gzip",
-        "Content-Length": String(smallGzippedBuffer.byteLength),
+  );
+
+  assert.equal(seenCalls.length, 3);
+  for (const call of seenCalls) {
+    assert.equal(call.redirect, "manual");
+    assert.equal(call.hasDispatcher, true);
+  }
+  // Hop 0 and same-origin Hop 1 keep conditional headers
+  assert.equal(seenCalls[0].headers["If-None-Match"], '"v1"');
+  assert.equal(seenCalls[0].headers["If-Modified-Since"], "Mon, 21 Dec 2026 00:00:00 GMT");
+  assert.equal(seenCalls[1].headers["If-None-Match"], '"v1"');
+  assert.equal(seenCalls[1].headers["If-Modified-Since"], "Mon, 21 Dec 2026 00:00:00 GMT");
+  // Cross-origin Hop 2 strips conditional headers
+  assert.equal(seenCalls[2].headers["If-None-Match"], undefined);
+  assert.equal(seenCalls[2].headers["If-Modified-Since"], undefined);
+});
+
+test("fetchText blocks non-https schemes, credentials, literal private IPs, and DNS resolving to private ranges", async () => {
+  let fetchCalls = 0;
+  const mockLookup = async (hostname: string): Promise<PinnedAddress[]> => {
+    if (hostname === "public.example") return [{ address: "93.184.216.34", family: 4 }];
+    if (hostname === "private-dns.example") return [{ address: "10.0.0.5", family: 4 }];
+    if (hostname === "metadata-dns.example") return [{ address: "169.254.169.254", family: 4 }];
+    if (hostname === "mixed-dns.example") {
+      return [
+        { address: "93.184.216.34", family: 4 },
+        { address: "127.0.0.1", family: 4 },
+      ];
+    }
+    return [{ address: "127.0.0.1", family: 4 }];
+  };
+
+  await withMockFetch(
+    async () => {
+      fetchCalls++;
+      return new Response("should not be reached", { status: 200 });
+    },
+    async () => {
+      const blockedInitialUrls = [
+        "http://public.example/feed",
+        "file:///etc/passwd",
+        "https://user:pass@public.example/feed",
+        "https://user@public.example/feed",
+        "https://127.0.0.1/internal",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://10.0.0.1/admin",
+        "https://[::1]/internal",
+        "https://[::ffff:127.0.0.1]/internal",
+        "https://private-dns.example/feed",
+        "https://metadata-dns.example/feed",
+        "https://mixed-dns.example/feed",
+      ];
+
+      for (const badUrl of blockedInitialUrls) {
+        await assert.rejects(
+          () => fetchText(badUrl, undefined, { lookup: mockLookup }),
+          /Blocked/
+        );
+      }
+    }
+  );
+
+  assert.equal(fetchCalls, 0, "Zero fetch calls should be made for blocked initial targets");
+
+  // Also test redirects from a safe HTTPS URL to blocked targets
+  const blockedRedirectTargets = [
+    "http://public.example/downgrade",
+    "file:///etc/passwd",
+    "https://user:pass@public.example/creds",
+    "https://127.0.0.1/secret",
+    "https://169.254.169.254/latest/meta-data/",
+    "https://[::1]/secret",
+    "https://[::ffff:127.0.0.1]/secret",
+    "https://private-dns.example/secret",
+    "https://mixed-dns.example/secret",
+  ];
+
+  for (const target of blockedRedirectTargets) {
+    const requestedUrls: string[] = [];
+    await withMockFetch(
+      async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        requestedUrls.push(url);
+        return new Response(null, {
+          status: 302,
+          headers: { Location: target },
+        });
+      },
+      async () => {
+        await assert.rejects(
+          () => fetchText("https://public.example/start", undefined, { lookup: mockLookup }),
+          /Blocked/
+        );
+      }
+    );
+    assert.deepEqual(
+      requestedUrls,
+      ["https://public.example/start"],
+      `Blocked redirect target ${target} must never be fetched`
+    );
+  }
+});
+
+test("fetchText allows up to 5 redirect hops and rejects chains exceeding 5 hops or redirect loops", async () => {
+  const mockLookup = async (): Promise<PinnedAddress[]> => [
+    { address: "93.184.216.34", family: 4 },
+  ];
+
+  // Exactly 5 redirects succeeds
+  await withMockFetch(
+    async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const hopMatch = /\/hop-(\d+)$/.exec(url);
+      const hop = hopMatch ? Number(hopMatch[1]) : 0;
+      if (hop < 5) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: `https://public.example/hop-${hop + 1}` },
+        });
+      }
+      return new Response("ok-after-5-hops", { status: 200 });
+    },
+    async () => {
+      const out = await fetchText("https://public.example/hop-0", undefined, {
+        lookup: mockLookup,
       });
-      res.end(smallGzippedBuffer);
-      return;
+      assert.equal(out.notModified, false);
+      if (!out.notModified) {
+        assert.equal(out.text, "ok-after-5-hops");
+      }
     }
-    res.writeHead(404);
-    res.end("Not found");
+  );
+
+  // 6 redirects fails with clear error
+  await withMockFetch(
+    async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const hopMatch = /\/hop-(\d+)$/.exec(url);
+      const hop = hopMatch ? Number(hopMatch[1]) : 0;
+      if (hop < 6) {
+        return new Response(null, {
+          status: 302,
+          headers: { Location: `https://public.example/hop-${hop + 1}` },
+        });
+      }
+      return new Response("should-not-reach-hop-6", { status: 200 });
+    },
+    async () => {
+      await assert.rejects(
+        () => fetchText("https://public.example/hop-0", undefined, { lookup: mockLookup }),
+        /Too many redirects/
+      );
+    }
+  );
+
+  // Redirect loop (A -> B -> A) fails with clear error
+  await withMockFetch(
+    async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const next = url.endsWith("/a") ? "https://public.example/b" : "https://public.example/a";
+      return new Response(null, { status: 302, headers: { Location: next } });
+    },
+    async () => {
+      await assert.rejects(
+        () => fetchText("https://public.example/a", undefined, { lookup: mockLookup }),
+        /Too many redirects/
+      );
+    }
+  );
+});
+
+test("loopback redirect SSRF verification: internal server receives zero hits and html_changelog Strategy 3 leaks nothing", async () => {
+  let internalHits = 0;
+  const internalServer = createServer((_req, res) => {
+    internalHits++;
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("INTERNAL_CANARY_MARKER_918");
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  const baseUrl = `http://127.0.0.1:${port}`;
+  await new Promise<void>((resolve) => internalServer.listen(0, "127.0.0.1", resolve));
+  const { port: internalPort } = internalServer.address() as AddressInfo;
+
+  const upstreamServer = createServer((_req, res) => {
+    res.writeHead(302, {
+      Location: `http://127.0.0.1:${internalPort}/internal-status`,
+    });
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => upstreamServer.listen(0, "127.0.0.1", resolve));
+  const { port: upstreamPort } = upstreamServer.address() as AddressInfo;
 
   try {
-    const plainSource = makeSource("rss", `${baseUrl}/plain`);
-    const gzipSource = makeSource("rss", `${baseUrl}/gzip`);
-    const okGzipSource = makeSource("rss", `${baseUrl}/gzip-ok`);
-
+    // Direct loopback sources (html_changelog & rss) must be rejected with zero internal hits
     await assert.rejects(
-      () => collectFromSource(plainSource, undefined, 5),
-      /too large|exceeds|limit/i
-    );
-    await assert.rejects(
-      () => collectFromSource(gzipSource, undefined, 5),
-      /too large|exceeds|limit/i
+      () =>
+        collectFromSource(
+          makeSource("html_changelog", `http://127.0.0.1:${upstreamPort}/changelog`),
+          undefined,
+          5
+        ),
+      /Blocked/
     );
 
-    const okOut = await collectFromSource(okGzipSource, undefined, 5);
-    assert.equal(okOut.candidates.length, 1);
-    assert.equal(okOut.candidates[0].title, "AI Model Launch");
+    await assert.rejects(
+      () =>
+        collectFromSource(
+          makeSource("rss", `http://127.0.0.1:${upstreamPort}/feed.xml`),
+          undefined,
+          5
+        ),
+      /Blocked/
+    );
+
+    // Public HTTPS html_changelog source redirecting to the internal loopback server
+    // must also be rejected before connecting, keeping Strategy 3 isolated
+    await withMockFetch(
+      async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        assert.equal(url, "https://example.com/changelog");
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: `http://127.0.0.1:${internalPort}/internal-status`,
+          },
+        });
+      },
+      async () => {
+        await assert.rejects(
+          () =>
+            collectFromSource(
+              makeSource("html_changelog", "https://example.com/changelog"),
+              undefined,
+              5
+            ),
+          /Blocked/
+        );
+      }
+    );
+
+    assert.equal(internalHits, 0, `Expected 0 hits to internal server, got ${internalHits}`);
   } finally {
-    await new Promise<void>((resolve, reject) =>
-      server.close((err) => (err ? reject(err) : resolve()))
-    );
+    await Promise.all([
+      new Promise<void>((resolve, reject) =>
+        upstreamServer.close((err) => (err ? reject(err) : resolve()))
+      ),
+      new Promise<void>((resolve, reject) =>
+        internalServer.close((err) => (err ? reject(err) : resolve()))
+      ),
+    ]);
   }
 });
