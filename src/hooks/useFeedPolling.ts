@@ -9,6 +9,7 @@ import {
 import type {
   ClientUpdateItem,
   EvaluatorInfo,
+  LocalizedFieldLangs,
   SyncSourceReport,
 } from "@/lib/types";
 
@@ -64,6 +65,28 @@ function parseCounts(raw: unknown): FeedCounts | undefined {
   };
 }
 
+const FIELD_LANG_KEYS: readonly (keyof LocalizedFieldLangs)[] = [
+  "title",
+  "headline",
+  "summary",
+  "devImpact",
+  "claim",
+  "impact",
+  "evidenceSummary",
+  "caveat",
+];
+
+function parseFieldLangs(raw: unknown): LocalizedFieldLangs | undefined {
+  if (!isRecord(raw)) return undefined;
+  const parsed: LocalizedFieldLangs = {};
+  for (const key of FIELD_LANG_KEYS) {
+    if (raw[key] === "en") {
+      parsed[key] = "en";
+    }
+  }
+  return Object.keys(parsed).length > 0 ? parsed : undefined;
+}
+
 /**
  * Runtime guard for the poll payload. The server is the usual source, but a
  * malformed body must not crash card rendering (`audiences.includes`,
@@ -84,13 +107,15 @@ export function parseUpdatesResponse(raw: unknown): UpdatesResponse | null {
       ) {
         return [];
       }
-      const { translations: _translations, ...rest } = item;
+      const { translations: _translations, fieldLangs: rawFieldLangs, ...rest } = item;
       const typed = rest as unknown as ClientUpdateItem;
+      const fieldLangs = parseFieldLangs(rawFieldLangs);
       return [
         {
           ...typed,
           audiences: stringArray(item.audiences) as ClientUpdateItem["audiences"],
           summary: stringArray(item.summary),
+          ...(fieldLangs ? { fieldLangs } : {}),
         },
       ];
     });

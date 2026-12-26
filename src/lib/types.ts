@@ -128,10 +128,23 @@ export interface UpdateItem {
   translations?: Partial<Record<Exclude<Locale, "en">, LocalizedFields>>;
 }
 
+export interface LocalizedFieldLangs {
+  title?: "en";
+  headline?: "en";
+  summary?: "en";
+  devImpact?: "en";
+  claim?: "en";
+  impact?: "en";
+  evidenceSummary?: "en";
+  caveat?: "en";
+}
+
 export type ClientUpdateItem = Omit<
   UpdateItem,
   "collectedAt" | "sourceId" | "domain" | "evaluatedBy" | "translations"
->;
+> & {
+  fieldLangs?: LocalizedFieldLangs;
+};
 
 export interface SourceSnapshot {
   sourceId: string;

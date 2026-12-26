@@ -12,7 +12,7 @@ export function projectClientUpdate(
   item: UpdateItem,
   locale: Locale = "en"
 ): ClientUpdateItem {
-  const localized = locale === "ko" ? localizeItem(item, locale) : item;
+  const localized = localizeItem(item, locale);
   const {
     collectedAt: _collectedAt,
     sourceId: _sourceId,
@@ -23,7 +23,10 @@ export function projectClientUpdate(
     ...rest
   } = localized;
 
-  const projected: ClientUpdateItem = { ...rest };
+  const projected: ClientUpdateItem = {
+    ...rest,
+    ...(localized.fieldLangs ? { fieldLangs: localized.fieldLangs } : {}),
+  };
 
   if (corroboratingSources && corroboratingSources.length > 1) {
     projected.corroboratingSources = corroboratingSources;
