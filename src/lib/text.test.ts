@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
 import {
   cleanSummaryLine,
   decodeHtmlEntities,
   isGenericDevImpact,
+  MAX_STRIP_HTML_INPUT_CHARS,
   sanitizeSummaryLines,
+  stripHtml,
   truncateAtWord,
 } from "./text";
 
@@ -80,4 +83,70 @@ test("isGenericDevImpact detects only the old fixed templates", () => {
   );
   assert.equal(isGenericDevImpact("Breaking: the /v1/chat/completions payload changed."), false);
   assert.equal(isGenericDevImpact(undefined), false);
+});
+
+test("stripHtml removes script/style blocks, converts line breaks, strips tags, and decodes entities", () => {
+  const html =
+    '<div><h1>Release &amp; Notes</h1><SCRIPT type="text/javascript">alert("bad")</SCRIPT><style>.hidden { display: none; }</style><p>First line<br/>Second line &mdash; ok</p><ul><li>Item <b>one</b></li><li>Item two</li></ul></div>';
+  const result = stripHtml(html);
+  assert.equal(result, "Release & Notes\nFirst line\nSecond line — ok\nItem one \nItem two");
+  assert.ok(!result.includes("alert"));
+  assert.ok(!result.includes("display: none"));
+});
+
+test("cleanSummaryLine strips inline emails while preserving surrounding release-note text", () => {
+  const result = cleanSummaryLine(
+    "Fix streaming timeout reported by jane.doe+1@example.co.uk and bob_smith@sub.domain.org."
+  );
+  assert.equal(result, "Fix streaming timeout reported by and .");
+
+  const withHandle = cleanSummaryLine(
+    "Improve tokenizer throughput thanks to @contributor and team@invalid."
+  );
+  assert.equal(withHandle, "Improve tokenizer throughput thanks to @contributor and team@invalid.");
+});
+
+test("ReDoS regression: stripHtml handles unclosed script/style tags and repeated '<' in linear time", () => {
+  const unclosedScript = "<script".repeat(10_000);
+  const t1 = performance.now();
+  const res1 = stripHtml(unclosedScript);
+  const dt1 = performance.now() - t1;
+  assert.ok(res1.length > 0);
+  assert.ok(dt1 < 50, `stripHtml(unclosed <script) took ${dt1.toFixed(2)}ms (expected < 50ms)`);
+
+  const unclosedStyle = "<style".repeat(10_000);
+  const t2 = performance.now();
+  const res2 = stripHtml(unclosedStyle);
+  const dt2 = performance.now() - t2;
+  assert.ok(res2.length > 0);
+  assert.ok(dt2 < 50, `stripHtml(unclosed <style) took ${dt2.toFixed(2)}ms (expected < 50ms)`);
+
+  const repeatedLt = "<".repeat(20_000);
+  const t3 = performance.now();
+  const res3 = stripHtml(repeatedLt);
+  const dt3 = performance.now() - t3;
+  assert.equal(res3.length, 20_000);
+  assert.ok(dt3 < 50, `stripHtml(repeated '<') took ${dt3.toFixed(2)}ms (expected < 50ms)`);
+});
+
+test("ReDoS regression: cleanSummaryLine handles long non-email word runs and adversarial '@' runs in linear time", () => {
+  const longWord = "a".repeat(40_000);
+  const t1 = performance.now();
+  const res1 = cleanSummaryLine(longWord);
+  const dt1 = performance.now() - t1;
+  assert.ok(res1 && res1.length <= 180);
+  assert.ok(dt1 < 50, `cleanSummaryLine(40k 'a') took ${dt1.toFixed(2)}ms (expected < 50ms)`);
+
+  const adversarialAt = "Fix crash " + "a@" + "b.".repeat(20_000);
+  const t2 = performance.now();
+  const res2 = cleanSummaryLine(adversarialAt);
+  const dt2 = performance.now() - t2;
+  assert.ok(res2 && res2.startsWith("Fix crash"));
+  assert.ok(dt2 < 50, `cleanSummaryLine(adversarial '@') took ${dt2.toFixed(2)}ms (expected < 50ms)`);
+});
+
+test("stripHtml enforces input size cap before sanitization", () => {
+  const oversized = "x".repeat(MAX_STRIP_HTML_INPUT_CHARS + 50_000);
+  const result = stripHtml(oversized);
+  assert.equal(result.length, MAX_STRIP_HTML_INPUT_CHARS);
 });

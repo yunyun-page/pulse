@@ -114,6 +114,50 @@ function buildNotModifiedOutput(
   };
 }
 
+export const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+export const MAX_HTML_CHANGELOG_CHARS = 500_000;
+
+async function readResponseTextWithLimit(res: Response, maxBytes: number): Promise<string> {
+  const contentLengthHeader = res.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+      await res.body?.cancel();
+      throw new Error(`Response exceeded maximum size of ${maxBytes} bytes`);
+    }
+  }
+
+  if (!res.body || typeof res.body.getReader !== "function") {
+    const text = await res.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new Error(`Response exceeded maximum size of ${maxBytes} bytes`);
+    }
+    return text;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  const chunks: string[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Response exceeded maximum size of ${maxBytes} bytes`);
+      }
+      chunks.push(decoder.decode(value, { stream: true }));
+    }
+    chunks.push(decoder.decode());
+    return chunks.join("");
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function fetchText(
   url: string,
   validators?: ConditionalValidators
@@ -150,7 +194,7 @@ async function fetchText(
 
   return {
     notModified: false,
-    text: await res.text(),
+    text: await readResponseTextWithLimit(res, MAX_RESPONSE_BYTES),
     etag: responseEtag,
     lastModified: responseLastModified,
   };
@@ -412,6 +456,54 @@ async function collectOpenRouterModels(
   };
 }
 
+function toIndexSafeLower(input: string): string {
+  const lower = input.toLowerCase();
+  if (lower.length === input.length) return lower;
+  return input.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
+}
+
+function isWordCharCode(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    code === 95
+  );
+}
+
+/**
+ * Extract the inner HTML of the first <h1>, <h2>, or <h3> element in O(N) time.
+ */
+function extractFirstHeading(block: string): string | null {
+  const lower = toIndexSafeLower(block);
+  let pos = 0;
+
+  while (pos < lower.length) {
+    const openIdx = lower.indexOf("<h", pos);
+    if (openIdx === -1 || openIdx + 2 >= lower.length) return null;
+    const levelCode = lower.charCodeAt(openIdx + 2);
+    if (levelCode < 49 || levelCode > 51) {
+      pos = openIdx + 2;
+      continue;
+    }
+
+    const openTagEnd = block.indexOf(">", openIdx + 3);
+    if (openTagEnd === -1) return null;
+
+    let closeIdx = -1;
+    for (const closeTag of ["</h1>", "</h2>", "</h3>"]) {
+      const idx = lower.indexOf(closeTag, openTagEnd + 1);
+      if (idx !== -1 && (closeIdx === -1 || idx < closeIdx)) {
+        closeIdx = idx;
+      }
+    }
+    if (closeIdx === -1) return null;
+    return block.slice(openTagEnd + 1, closeIdx);
+  }
+
+  return null;
+}
+
 async function collectHtmlChangelog(
   source: SourceConfig,
   prevSnapshot: SourceSnapshot | undefined,
@@ -425,20 +517,37 @@ async function collectHtmlChangelog(
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }
-  const html = fetched.text;
+  const html =
+    fetched.text.length > MAX_HTML_CHANGELOG_CHARS
+      ? fetched.text.slice(0, MAX_HTML_CHANGELOG_CHARS)
+      : fetched.text;
+  const lowerHtml = toIndexSafeLower(html);
   const candidates: RawCandidate[] = [];
   const seenUrls = new Set<string>();
 
   // Strategy 1: Parse <article> blocks commonly used by Cursor Changelog and similar sites.
-  const articleRegex = /<article\b[^>]*>([\s\S]*?)<\/article>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = articleRegex.exec(html)) !== null && candidates.length < limit) {
-    const block = match[1];
-    const hrefMatch = block.match(/href=["']([^"']*\/changelog[^"']*)["']/i);
-    const headingMatch = block.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i);
-    const timeMatch = block.match(/<time[^>]*datetime=["']([^"']+)["'][^>]*>/i);
+  let pos = 0;
+  while (pos < html.length && candidates.length < limit) {
+    const openIdx = lowerHtml.indexOf("<article", pos);
+    if (openIdx === -1) break;
+    const afterOpen = openIdx + 8;
+    if (afterOpen < lowerHtml.length && isWordCharCode(lowerHtml.charCodeAt(afterOpen))) {
+      pos = afterOpen;
+      continue;
+    }
+    const openTagEnd = html.indexOf(">", afterOpen);
+    if (openTagEnd === -1) break;
+    const closeIdx = lowerHtml.indexOf("</article>", openTagEnd + 1);
+    if (closeIdx === -1) break;
 
-    const title = compactWhitespace(stripHtml(headingMatch?.[1] ?? ""));
+    const block = html.slice(openTagEnd + 1, closeIdx);
+    pos = closeIdx + 10;
+
+    const hrefMatch = block.match(/href=["']([^"']*\/changelog[^"']*)["']/i);
+    const headingHtml = extractFirstHeading(block);
+    const timeMatch = block.match(/<time\b[^<>]*datetime=["']([^"']+)["'][^<>]*>/i);
+
+    const title = compactWhitespace(stripHtml(headingHtml ?? ""));
     if (!title) continue;
 
     const rawHref = hrefMatch?.[1] ?? "/changelog";
@@ -460,10 +569,33 @@ async function collectHtmlChangelog(
 
   // Strategy 2: Parse changelog anchor links if <article> tags are absent.
   if (candidates.length === 0) {
-    const linkRegex = /<a\b[^>]*href=["'](\/changelog\/[^"'#?]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-    while ((match = linkRegex.exec(html)) !== null && candidates.length < limit) {
-      const relHref = match[1];
-      const anchorText = compactWhitespace(stripHtml(match[2]));
+    let linkPos = 0;
+    while (linkPos < html.length && candidates.length < limit) {
+      const openIdx = lowerHtml.indexOf("<a", linkPos);
+      if (openIdx === -1) break;
+      const afterOpen = openIdx + 2;
+      if (afterOpen < lowerHtml.length && isWordCharCode(lowerHtml.charCodeAt(afterOpen))) {
+        linkPos = afterOpen;
+        continue;
+      }
+      const openTagEnd = html.indexOf(">", afterOpen);
+      if (openTagEnd === -1) break;
+
+      const openTag = html.slice(openIdx, openTagEnd + 1);
+      const hrefMatch = openTag.match(/\bhref=["'](\/changelog\/[^"'#?]+)["']/i);
+      if (!hrefMatch) {
+        linkPos = openTagEnd + 1;
+        continue;
+      }
+
+      const closeIdx = lowerHtml.indexOf("</a>", openTagEnd + 1);
+      if (closeIdx === -1) break;
+
+      const relHref = hrefMatch[1];
+      const anchorInner = html.slice(openTagEnd + 1, closeIdx);
+      linkPos = closeIdx + 4;
+
+      const anchorText = compactWhitespace(stripHtml(anchorInner));
       if (!anchorText || anchorText.length < 4) continue;
       const resolvedUrl = sanitizeHttpUrl(relHref, source.url, source.url);
       if (seenUrls.has(resolvedUrl)) continue;

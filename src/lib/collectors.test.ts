@@ -5,7 +5,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { performance } from "node:perf_hooks";
 import { XMLParser } from "fast-xml-parser";
-import { collectFromSource, formatPricePerMillion, parseRssOrAtomFeed, type CollectSourceOutput } from "./collectors";
+import {
+  collectFromSource,
+  formatPricePerMillion,
+  MAX_RESPONSE_BYTES,
+  parseRssOrAtomFeed,
+  type CollectSourceOutput,
+} from "./collectors";
 import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
 import type { RawCandidate, SourceConfig, SourceSnapshot, SourceType } from "./types";
 
@@ -1302,5 +1308,124 @@ test("collectOpenRouterModels retains up to 1500 seenIds and detects newly added
       "vendor/existing-model",
     ]);
   });
+});
+
+test("collectHtmlChangelog extracts valid multi-line <article> and Strategy 2 <a href='/changelog/...'> entries", async () => {
+  const multiLineArticleHtml = `<!doctype html><html><body>
+    <article class="entry">
+      <a href="/changelog/v3-0">
+        <h2>
+          Version 3.0
+          <span>Major Update</span>
+        </h2>
+      </a>
+      <time datetime="2026-12-23T00:00:00Z">Dec 23</time>
+      <p>Multi-line changelog details.</p>
+    </article>
+  </body></html>`;
+
+  await withMockedFetchBody(multiLineArticleHtml, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "cursor-changelog", type: "html_changelog", url: "https://cursor.com/changelog" }),
+      undefined,
+      5
+    );
+    assert.equal(out.candidates.length, 1);
+    assert.equal(out.candidates[0].title, "Version 3.0 Major Update");
+    assert.equal(out.candidates[0].url, "https://cursor.com/changelog/v3-0");
+    assert.equal(out.candidates[0].publishedAt, "2026-12-23T00:00:00.000Z");
+  });
+
+  const anchorOnlyHtml = `<!doctype html><html><body>
+    <nav><a href="/docs">Docs</a></nav>
+    <main>
+      <a class="item" href="/changelog/2026-12-release">
+        <span>December 2026</span>
+        <strong>Release Notes</strong>
+      </a>
+      <a href="/changelog/2026-11-release">November 2026 Release</a>
+    </main>
+  </body></html>`;
+
+  await withMockedFetchBody(anchorOnlyHtml, async () => {
+    const out = await collectFromSource(
+      makeFeedSource({ id: "cursor-changelog", type: "html_changelog", url: "https://cursor.com/changelog" }),
+      undefined,
+      5
+    );
+    assert.equal(out.candidates.length, 2);
+    assert.equal(out.candidates[0].title, "December 2026 Release Notes");
+    assert.equal(out.candidates[0].url, "https://cursor.com/changelog/2026-12-release");
+    assert.equal(out.candidates[1].title, "November 2026 Release");
+    assert.equal(out.candidates[1].url, "https://cursor.com/changelog/2026-11-release");
+  });
+});
+
+test("ReDoS regression: collectFromSource handles 100 KB unclosed <script RSS and unclosed <article>/<a> HTML changelogs under 100 ms", async () => {
+  const rssPayload = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Adversarial Feed</title><item><title>AI Unclosed Script Test</title><link>https://example.com/1</link><guid>adv-1</guid><pubDate>Mon, 21 Dec 2026 00:00:00 GMT</pubDate><description>${"&lt;script".repeat(10_000)}</description></item></channel></rss>`;
+  const unclosedArticleHtml = `<!doctype html><html><body>${"<article>".repeat(10_000)}</body></html>`;
+  const unclosedLinkHtml = `<!doctype html><html><body>${'<a href="/changelog/x">'.repeat(5_000)}</body></html>`;
+
+  const server = createServer((req, res) => {
+    if (req.url === "/rss") {
+      res.writeHead(200, { "Content-Type": "application/rss+xml; charset=utf-8" });
+      res.end(rssPayload);
+      return;
+    }
+    if (req.url === "/changelog-article") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(unclosedArticleHtml);
+      return;
+    }
+    if (req.url === "/changelog-link") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(unclosedLinkHtml);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const tRss = performance.now();
+    const rssOut = await collectFromSource(makeSource("rss", `${baseUrl}/rss`), undefined, 5);
+    const dtRss = performance.now() - tRss;
+    assert.equal(rssOut.candidates.length, 1);
+    assert.ok(dtRss < 100, `100KB unclosed <script RSS took ${dtRss.toFixed(2)}ms (expected < 100ms)`);
+
+    const tArticle = performance.now();
+    await collectFromSource(makeSource("html_changelog", `${baseUrl}/changelog-article`), undefined, 5);
+    const dtArticle = performance.now() - tArticle;
+    assert.ok(dtArticle < 100, `100KB unclosed <article> HTML took ${dtArticle.toFixed(2)}ms (expected < 100ms)`);
+
+    const tLink = performance.now();
+    await collectFromSource(makeSource("html_changelog", `${baseUrl}/changelog-link`), undefined, 5);
+    const dtLink = performance.now() - tLink;
+    assert.ok(dtLink < 100, `100KB unclosed <a> HTML took ${dtLink.toFixed(2)}ms (expected < 100ms)`);
+  } finally {
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve()))
+    );
+  }
+});
+
+test("collectFromSource rejects responses exceeding MAX_RESPONSE_BYTES", async () => {
+  await withMockFetch(
+    async () =>
+      new Response("too large", {
+        status: 200,
+        headers: { "Content-Length": String(MAX_RESPONSE_BYTES + 1) },
+      }),
+    async () => {
+      await assert.rejects(
+        () => collectFromSource(makeSource("html_changelog"), undefined, 5),
+        /exceeded maximum size/
+      );
+    }
+  );
 });
 
