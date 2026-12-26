@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { NextRequest } from "next/server";
 import { GET } from "./route";
 import type { FeedCounts } from "@/lib/feedQuery";
+import { writeStore } from "@/lib/storage";
 import type { StoreData, UpdateItem } from "@/lib/types";
 
 interface ApiUpdatesBody {
@@ -487,5 +488,115 @@ describe("GET /api/updates", () => {
       assert.equal(body.updates[0]?.id, "official-1");
       assert.equal("sourceId" in body.updates[0], false);
     });
+  });
+
+  test("conditional 304 reads only store:meta:v1, unconditional skips meta, writeStore invalidates, and missing meta falls back to store", async () => {
+    const kv = new Map<string, string>();
+    const gets: string[] = [];
+    const puts: string[] = [];
+    const prevFetch = globalThis.fetch;
+    const prevEnv = {
+      CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+      CLOUDFLARE_KV_NAMESPACE_ID: process.env.CLOUDFLARE_KV_NAMESPACE_ID,
+      CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+    };
+
+    process.env.CLOUDFLARE_ACCOUNT_ID = "acc";
+    process.env.CLOUDFLARE_KV_NAMESPACE_ID = "ns";
+    process.env.CLOUDFLARE_API_TOKEN = "tok";
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const key = decodeURIComponent(url.split("/values/")[1].split("?")[0]);
+      const method = init?.method ?? "GET";
+      if (method === "PUT") {
+        puts.push(key);
+        kv.set(key, String(init?.body ?? ""));
+        return new Response("{}", { status: 200 });
+      }
+      if (method === "DELETE") {
+        kv.delete(key);
+        return new Response("{}", { status: 200 });
+      }
+      gets.push(key);
+      const val = kv.get(key);
+      if (val === undefined) return new Response("Not Found", { status: 404 });
+      return new Response(val, {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const initialStore = makeFixtureStore();
+      await writeStore(initialStore, "ai");
+      assert.deepEqual(puts, ["store:v2", "store:meta:v1"]);
+
+      const url = "http://localhost/api/updates?domain=ai&track=official&offset=0&limit=20";
+
+      // 1. Unconditional request must NOT read store:meta:v1.
+      gets.length = 0;
+      const res200 = await GET(new NextRequest(url));
+      assert.equal(res200.status, 200);
+      assert.deepEqual(gets, ["store:v2"]);
+      const etag1 = res200.headers.get("ETag");
+      assert.ok(etag1);
+
+      // 2. Regression: matching conditional 304 must read ONLY store:meta:v1 and NEVER store:v2.
+      gets.length = 0;
+      const res304 = await GET(
+        new NextRequest(url, { headers: { "if-none-match": etag1 } })
+      );
+      assert.equal(res304.status, 304);
+      assert.equal(res304.headers.get("ETag"), etag1);
+      assert.equal(
+        res304.headers.get("Cache-Control"),
+        "public, max-age=30, stale-while-revalidate=120"
+      );
+      assert.deepEqual(gets, ["store:meta:v1"]);
+
+      // 3. Updating lastSyncedAt via writeStore invalidates old ETag and returns 200 with updated items.
+      const updatedStore: StoreData = {
+        ...initialStore,
+        lastSyncedAt: "2026-06-01T12:30:00.000Z",
+        updates: [
+          makeStoreItem({
+            id: "off-new",
+            headline: "Brand new release",
+            publishedAt: "2026-06-01T12:25:00.000Z",
+          }),
+          ...initialStore.updates,
+        ],
+      };
+      await writeStore(updatedStore, "ai");
+
+      gets.length = 0;
+      const resAfterSync = await GET(
+        new NextRequest(url, { headers: { "if-none-match": etag1 } })
+      );
+      assert.equal(resAfterSync.status, 200);
+      assert.deepEqual(gets, ["store:meta:v1", "store:v2"]);
+      const etag2 = resAfterSync.headers.get("ETag");
+      assert.ok(etag2);
+      assert.notEqual(etag2, etag1);
+      const bodyAfterSync = await readJson(resAfterSync);
+      assert.equal(bodyAfterSync.updates[0]?.id, "off-new");
+
+      // 4. Cold migration: when store:meta:v1 is absent, fallback reads store:v2 and still returns 304 on match.
+      kv.delete("store:meta:v1");
+      gets.length = 0;
+      const resFallback304 = await GET(
+        new NextRequest(url, { headers: { "if-none-match": etag2 } })
+      );
+      assert.equal(resFallback304.status, 304);
+      assert.equal(resFallback304.headers.get("ETag"), etag2);
+      assert.deepEqual(gets, ["store:meta:v1", "store:v2"]);
+    } finally {
+      globalThis.fetch = prevFetch;
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 });

@@ -190,6 +190,10 @@ export interface EvaluatorInfo {
   fallbackModels?: string[];
 }
 
+export interface StoreMeta {
+  lastSyncedAt: string | null;
+}
+
 export interface StoreData {
   lastSyncedAt: string | null;
   updates: UpdateItem[];

@@ -284,7 +284,7 @@ describe("computeFeedSummary & queryFeedUpdates", () => {
     assert.ok(initial.jsonLdItems.every((i) => i.track === "official"));
   });
 
-  test("computeQueryEtag differentiates query params, offset, limit, and handles Korean text safely", async () => {
+  test("computeQueryEtag differentiates domain, lastSyncedAt, locale, query params, offset, limit, buildId, and handles Korean text safely", async () => {
     const q1 = parseUpdatesApiQuery(
       new URLSearchParams("track=official&offset=0&limit=20")
     );
@@ -294,13 +294,15 @@ describe("computeFeedSummary & queryFeedUpdates", () => {
     const q3 = parseUpdatesApiQuery(
       new URLSearchParams("track=rumor&q=한국어&offset=0&limit=20")
     );
+    const q4 = parseUpdatesApiQuery(
+      new URLSearchParams("track=official&offset=0&limit=50")
+    );
 
     const e1 = await computeQueryEtag({
       domain: "ai",
       lastSyncedAt: "2026-06-01T00:00:00Z",
       locale: "en",
       query: q1,
-      total: 120,
       buildId: "b1",
     });
     const e2 = await computeQueryEtag({
@@ -308,7 +310,6 @@ describe("computeFeedSummary & queryFeedUpdates", () => {
       lastSyncedAt: "2026-06-01T00:00:00Z",
       locale: "en",
       query: q2,
-      total: 120,
       buildId: "b1",
     });
     const e3 = await computeQueryEtag({
@@ -316,12 +317,51 @@ describe("computeFeedSummary & queryFeedUpdates", () => {
       lastSyncedAt: "2026-06-01T00:00:00Z",
       locale: "en",
       query: q3,
-      total: 1,
       buildId: "b1",
+    });
+    const e4 = await computeQueryEtag({
+      domain: "ai",
+      lastSyncedAt: "2026-06-01T00:00:00Z",
+      locale: "en",
+      query: q4,
+      buildId: "b1",
+    });
+    const eDomain = await computeQueryEtag({
+      domain: "hardware",
+      lastSyncedAt: "2026-06-01T00:00:00Z",
+      locale: "en",
+      query: q1,
+      buildId: "b1",
+    });
+    const eSynced = await computeQueryEtag({
+      domain: "ai",
+      lastSyncedAt: "2026-06-01T00:30:00Z",
+      locale: "en",
+      query: q1,
+      buildId: "b1",
+    });
+    const eLocale = await computeQueryEtag({
+      domain: "ai",
+      lastSyncedAt: "2026-06-01T00:00:00Z",
+      locale: "ko",
+      query: q1,
+      buildId: "b1",
+    });
+    const eBuild = await computeQueryEtag({
+      domain: "ai",
+      lastSyncedAt: "2026-06-01T00:00:00Z",
+      locale: "en",
+      query: q1,
+      buildId: "b2",
     });
 
     assert.notEqual(e1, e2);
     assert.notEqual(e1, e3);
+    assert.notEqual(e1, e4);
+    assert.notEqual(e1, eDomain);
+    assert.notEqual(e1, eSynced);
+    assert.notEqual(e1, eLocale);
+    assert.notEqual(e1, eBuild);
     assert.match(e3, /^W\/"[\x21-\x7e]+"$/);
   });
 

@@ -1,8 +1,12 @@
 import { getKvBinding, type KvNamespaceLike } from "./kv";
-import type { Domain, EvaluatorInfo, SourceSnapshot, StoreData } from "./types";
+import type { Domain, EvaluatorInfo, SourceSnapshot, StoreData, StoreMeta } from "./types";
 
 function getKvStoreKey(domain: Domain): string {
   return domain === "hardware" ? "store:hw:v2" : "store:v2";
+}
+
+function getKvStoreMetaKey(domain: Domain): string {
+  return domain === "hardware" ? "store:meta:hw:v1" : "store:meta:v1";
 }
 
 function getKvSnapshotsKey(domain: Domain): string {
@@ -11,6 +15,10 @@ function getKvSnapshotsKey(domain: Domain): string {
 
 function getLocalStoreFilename(domain: Domain): string {
   return domain === "hardware" ? "store-hardware.json" : "store.json";
+}
+
+function getLocalStoreMetaFilename(domain: Domain): string {
+  return domain === "hardware" ? "store-meta-hardware.json" : "store-meta.json";
 }
 
 function getLocalSnapshotsFilename(domain: Domain): string {
@@ -50,6 +58,20 @@ function normalizeSnapshots(raw: unknown): Record<string, SourceSnapshot> {
     return {};
   }
   return raw as Record<string, SourceSnapshot>;
+}
+
+function normalizeStoreMeta(raw: unknown): StoreMeta | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return null;
+  }
+  const candidate = raw as { lastSyncedAt?: unknown };
+  if (candidate.lastSyncedAt === null) {
+    return { lastSyncedAt: null };
+  }
+  if (typeof candidate.lastSyncedAt === "string" && candidate.lastSyncedAt.trim() !== "") {
+    return { lastSyncedAt: candidate.lastSyncedAt };
+  }
+  return null;
 }
 
 function normalizeStore(parsed: Partial<StoreData> | null | undefined): StoreData {
@@ -99,6 +121,116 @@ export function resolveEvaluatorInfo(store: StoreData): EvaluatorInfo {
   return { mode: "rule", model: FALLBACK_EVALUATOR_MODEL };
 }
 
+<<<<<<< HEAD
+=======
+interface RestKvConfig {
+  accountId: string;
+  namespaceId: string;
+  apiToken: string;
+}
+
+const KV_API_BASE = "https://api.cloudflare.com/client/v4";
+
+/** KV access over the Cloudflare REST API, for non-Worker runtimes (CI sync). */
+function getRestKvConfig(): RestKvConfig | null {
+  if (typeof process === "undefined") return null;
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const namespaceId = process.env.CLOUDFLARE_KV_NAMESPACE_ID?.trim();
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  if (!accountId || !namespaceId || !apiToken) return null;
+  return { accountId, namespaceId, apiToken };
+}
+
+class RestKvNamespace implements KvNamespaceLike {
+  constructor(private readonly config: RestKvConfig) {}
+
+  private url(key: string): string {
+    const { accountId, namespaceId } = this.config;
+    return `${KV_API_BASE}/accounts/${accountId}/storage/kv/namespaces/${namespaceId}/values/${encodeURIComponent(key)}`;
+  }
+
+  private headers(): Record<string, string> {
+    return { Authorization: `Bearer ${this.config.apiToken}` };
+  }
+
+  async get(key: string, type: "json"): Promise<unknown>;
+  async get(key: string, type: "text"): Promise<string | null>;
+  async get(key: string, type: "json" | "text"): Promise<unknown> {
+    const res = await fetch(this.url(key), { headers: this.headers() });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new Error(`KV REST get ${key} failed: ${res.status} ${await res.text()}`);
+    }
+    return type === "json" ? res.json() : res.text();
+  }
+
+  async put(
+    key: string,
+    value: string,
+    options?: { expirationTtl?: number }
+  ): Promise<void> {
+    const ttl = options?.expirationTtl;
+    const url = ttl ? `${this.url(key)}?expiration_ttl=${Math.ceil(ttl)}` : this.url(key);
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { ...this.headers(), "Content-Type": "text/plain" },
+      body: value,
+    });
+    if (!res.ok) {
+      throw new Error(`KV REST put ${key} failed: ${res.status} ${await res.text()}`);
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    const res = await fetch(this.url(key), {
+      method: "DELETE",
+      headers: this.headers(),
+    });
+    if (res.status === 404) return;
+    if (!res.ok) {
+      throw new Error(`KV REST delete ${key} failed: ${res.status} ${await res.text()}`);
+    }
+  }
+}
+
+async function getKvBinding(): Promise<KvNamespaceLike | null> {
+  const cfEnv = await getCloudflareEnv();
+  const kv = cfEnv?.INTELLIGENCE_KV as KvNamespaceLike | undefined;
+  if (kv && typeof kv.get === "function" && typeof kv.put === "function") {
+    return kv;
+  }
+  const restConfig = getRestKvConfig();
+  if (restConfig) {
+    return new RestKvNamespace(restConfig);
+  }
+  return null;
+}
+
+export async function readStoreMeta(domain: Domain = "ai"): Promise<StoreMeta | null> {
+  const kv = await getKvBinding();
+  if (kv) {
+    const parsed = await kv.get(getKvStoreMetaKey(domain), "json");
+    return normalizeStoreMeta(parsed);
+  }
+
+  const [{ readFile }, path] = await Promise.all([
+    import("node:fs/promises"),
+    import("node:path"),
+  ]);
+  const metaPath = path.join(process.cwd(), "data", getLocalStoreMetaFilename(domain));
+  try {
+    const raw = await readFile(metaPath, "utf-8");
+    return normalizeStoreMeta(JSON.parse(raw));
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+>>>>>>> origin/stitch/add-store-meta-304-validation-jm1-3a8e0c7f-32e3-477a-b4a6-b1d74d18e25a
 export async function readStore(domain: Domain = "ai"): Promise<StoreData> {
   const kv: KvNamespaceLike | null = await getKvBinding();
   if (kv) {
@@ -126,9 +258,11 @@ export async function readStore(domain: Domain = "ai"): Promise<StoreData> {
 
 export async function writeStore(data: StoreData, domain: Domain = "ai"): Promise<void> {
   const { snapshots: _omittedSnapshots, ...persistedStore } = data;
+  const meta: StoreMeta = { lastSyncedAt: data.lastSyncedAt ?? null };
   const kv = await getKvBinding();
   if (kv) {
     await kv.put(getKvStoreKey(domain), JSON.stringify(persistedStore));
+    await kv.put(getKvStoreMetaKey(domain), JSON.stringify(meta));
     return;
   }
 
@@ -138,10 +272,15 @@ export async function writeStore(data: StoreData, domain: Domain = "ai"): Promis
   ]);
   const dataDir = path.join(process.cwd(), "data");
   const storePath = path.join(dataDir, getLocalStoreFilename(domain));
+  const metaPath = path.join(dataDir, getLocalStoreMetaFilename(domain));
   await mkdir(dataDir, { recursive: true });
-  const tempPath = `${storePath}.${process.pid}.${Date.now()}.tmp`;
+  const suffix = `${process.pid}.${Date.now()}.tmp`;
+  const tempPath = `${storePath}.${suffix}`;
   await writeFile(tempPath, JSON.stringify(persistedStore, null, 2), "utf-8");
   await rename(tempPath, storePath);
+  const tempMetaPath = `${metaPath}.${suffix}`;
+  await writeFile(tempMetaPath, JSON.stringify(meta), "utf-8");
+  await rename(tempMetaPath, metaPath);
 }
 
 export async function readSnapshots(
