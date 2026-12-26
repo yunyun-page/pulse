@@ -1,0 +1,199 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Command, X } from "lucide-react";
+import { getFocusTrapTarget, isolateModalSiblings } from "@/lib/modalFocus";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
+import { IconButton, cn } from "./ui";
+
+export interface CommandAction {
+  id: string;
+  label: string;
+  hint?: string;
+  run: () => void;
+}
+
+interface CommandPaletteProps {
+  dict: Dictionary;
+  actions: CommandAction[];
+  onClose: () => void;
+}
+
+/**
+ * Lightweight command palette rendered in a portal with the same focus trap
+ * and sibling isolation as SourcesModal. Filters actions by substring and
+ * supports ArrowUp/ArrowDown/Enter/Escape.
+ */
+export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return actions;
+    return actions.filter(
+      (action) =>
+        action.label.toLowerCase().includes(q) ||
+        (action.hint?.toLowerCase().includes(q) ?? false)
+    );
+  }, [actions, query]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    const modal = panelRef.current;
+    if (!modal) return undefined;
+    const previous =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const restoreSiblings = isolateModalSiblings(modal, document.body);
+    inputRef.current?.focus();
+
+    const getFocusable = () =>
+      Array.from(
+        modal.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusable = getFocusable();
+        if (focusable.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const active = document.activeElement;
+        const activeIndexInModal = focusable.indexOf(active as HTMLElement);
+        const target = getFocusTrapTarget(
+          modal.contains(active) ? activeIndexInModal : event.shiftKey ? 0 : focusable.length - 1,
+          focusable.length,
+          event.shiftKey
+        );
+        if (target !== null) {
+          event.preventDefault();
+          focusable[target].focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      restoreSiblings();
+      previous?.focus();
+    };
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  const activeAction = filtered[activeIndex];
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-[12vh] backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={dict.commands.paletteTitle}
+        tabIndex={-1}
+        className="surface-modal w-full max-w-lg overflow-hidden rounded-xl shadow-raised"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          <Command aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-subtle" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setActiveIndex((index) =>
+                  filtered.length === 0 ? 0 : (index + 1) % filtered.length
+                );
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setActiveIndex((index) =>
+                  filtered.length === 0
+                    ? 0
+                    : (index - 1 + filtered.length) % filtered.length
+                );
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                if (activeAction) {
+                  event.stopPropagation();
+                  onClose();
+                  activeAction.run();
+                }
+              }
+            }}
+            aria-label={dict.commands.placeholder}
+            placeholder={dict.commands.placeholder}
+            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle focus:outline-none"
+          />
+          <IconButton onClick={onClose} aria-label={dict.aria.close}>
+            <X aria-hidden="true" className="h-4 w-4" />
+          </IconButton>
+        </div>
+
+        {filtered.length === 0 ? (
+          <p className="px-4 py-6 text-center text-xs text-ink-subtle">
+            {dict.commands.empty}
+          </p>
+        ) : (
+          <ul role="listbox" aria-label={dict.commands.paletteTitle} className="max-h-80 overflow-y-auto p-1.5">
+            {filtered.map((action, index) => (
+              <li key={action.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => {
+                    onClose();
+                    action.run();
+                  }}
+                  className={cn(
+                    "flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
+                    index === activeIndex
+                      ? "bg-tone-info-bg text-ink"
+                      : "text-ink-muted hover:text-ink"
+                  )}
+                >
+                  <span className="font-medium">{action.label}</span>
+                  {action.hint ? (
+                    <span className="font-mono text-[10px] text-ink-subtle">
+                      {action.hint}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[10px] text-ink-subtle">
+          <span>{dict.commands.navigateHint}</span>
+          <span>{dict.commands.closeHint}</span>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

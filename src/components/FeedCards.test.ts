@@ -484,6 +484,39 @@ describe("RumorCard", () => {
     assert.doesNotMatch(enHtml, /\blang="en"/);
   });
 
+  test("collapses multi-source corroboration behind a native details summary", () => {
+    const item = makeRumorItem({
+      corroboratingSources: [
+        {
+          sourceId: "src-1",
+          sourceName: "SemiAnalysis",
+          title: "HBM4 supply chain update",
+          url: "https://semianalysis.com/hbm4",
+          publishedAt: "2026-04-02T08:00:00Z",
+        },
+        {
+          sourceId: "src-2",
+          sourceName: "The Verge AI",
+          title: "HBM4 tape-out reported",
+          url: "https://theverge.com/hbm4",
+          publishedAt: "2026-04-02T08:30:00Z",
+        },
+      ],
+    });
+    const html = renderToStaticMarkup(
+      createElement(RumorCard, {
+        item,
+        evaluatorModel: "gemini-3.8-flash",
+        dict: en,
+      })
+    );
+    assert.match(html, /<details[^>]*>/);
+    assert.match(html, /<summary[^>]*>[\s\S]*2 more sources[\s\S]*<\/summary>/);
+    assert.match(html, /aria-label="Additional sources"/);
+    assert.match(html, /<span translate="no">SemiAnalysis<\/span>/);
+    assert.match(html, /<span translate="no">The Verge AI<\/span>/);
+  });
+
   test("sets data-update-id and tabindex=-1 on OfficialCard and RumorCard root articles for focus handoff", () => {
     const officialHtml = renderToStaticMarkup(
       createElement(OfficialCard, {

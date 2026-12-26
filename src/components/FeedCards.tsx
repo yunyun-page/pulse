@@ -287,39 +287,54 @@ export const RumorCard = memo(function RumorCard({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {corroborations.length > 1 ? (
-            corroborations.map((src) => {
-              const safeHref = sanitizeHttpUrl(src.url);
-              if (!safeHref) {
-                return (
-                  <span
-                    key={`${src.sourceId}:${src.url}`}
-                    translate="no"
-                    title={src.title}
-                    className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-subtle sm:min-h-8"
-                  >
-                    <span>{src.sourceName}</span>
-                  </span>
-                );
-              }
-              return (
-                <ExternalSourceLink
-                  key={`${src.sourceId}:${src.url}`}
-                  href={safeHref}
-                  label={src.sourceName}
-                  context={resolveLinkContext(
-                    src.title,
-                    item.headline,
-                    item.title,
-                    item.sourceName
-                  )}
-                  opensInNewTab={dict.cards.opensInNewTab}
-                  title={src.title}
-                  className={CORROBORATION_LINK}
-                  iconClassName="h-3 w-3"
-                  noTranslateLabel
-                />
-              );
-            })
+            <details className="group w-full sm:w-auto">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg hover:bg-tone-pine-bg sm:min-h-8">
+                <span>{dict.cards.moreSources(corroborations.length)}</span>
+                <span aria-hidden="true" className="transition-transform group-open:rotate-180">
+                  ▾
+                </span>
+              </summary>
+              <ul
+                aria-label={dict.cards.sourceListLabel}
+                className="mt-1 flex flex-col gap-1 border-t border-line pt-1"
+              >
+                {corroborations.map((src) => {
+                  const safeHref = sanitizeHttpUrl(src.url);
+                  if (!safeHref) {
+                    return (
+                      <li key={`${src.sourceId}:${src.url}`}>
+                        <span
+                          translate="no"
+                          title={src.title}
+                          className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-subtle sm:min-h-8"
+                        >
+                          <span>{src.sourceName}</span>
+                        </span>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={`${src.sourceId}:${src.url}`}>
+                      <ExternalSourceLink
+                        href={safeHref}
+                        label={src.sourceName}
+                        context={resolveLinkContext(
+                          src.title,
+                          item.headline,
+                          item.title,
+                          item.sourceName
+                        )}
+                        opensInNewTab={dict.cards.opensInNewTab}
+                        title={src.title}
+                        className={CORROBORATION_LINK}
+                        iconClassName="h-3 w-3"
+                        noTranslateLabel
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
           ) : safeItemUrl ? (
             <ExternalSourceLink
               href={safeItemUrl}

@@ -183,6 +183,16 @@ export interface FetchTextOptions {
   timeoutMs?: number;
   maxRedirects?: number;
   maxBytes?: number;
+  /** Extra request headers merged over the default bot headers. */
+  headers?: Record<string, string>;
+}
+
+function sourceFetchOptions(source: SourceConfig): FetchTextOptions | undefined {
+  if (!source.headers && source.timeoutMs === undefined) return undefined;
+  const options: FetchTextOptions = {};
+  if (source.headers) options.headers = source.headers;
+  if (source.timeoutMs !== undefined) options.timeoutMs = source.timeoutMs;
+  return options;
 }
 
 type UndiciRequestInit = RequestInit & {
@@ -439,7 +449,7 @@ export async function fetchText(
     const expectedHost = stripBracketsAndZone(currentUrl.hostname);
     const pinnedAddresses = await resolveAndValidateHost(currentUrl.hostname, lookupFn, signal);
 
-    const headers: Record<string, string> = { ...REQUEST_HEADERS };
+    const headers: Record<string, string> = { ...REQUEST_HEADERS, ...(options?.headers ?? {}) };
     if (includeConditionalHeaders) {
       if (prevEtag) {
         headers["If-None-Match"] = prevEtag;
@@ -671,10 +681,14 @@ async function collectRssOrAtom(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const fetched = await fetchText(source.url, {
-    etag: prevSnapshot?.etag,
-    lastModified: prevSnapshot?.lastModified,
-  });
+  const fetched = await fetchText(
+    source.url,
+    {
+      etag: prevSnapshot?.etag,
+      lastModified: prevSnapshot?.lastModified,
+    },
+    sourceFetchOptions(source)
+  );
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }
@@ -717,10 +731,14 @@ async function collectOpenRouterModels(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const fetched = await fetchText(source.url, {
-    etag: prevSnapshot?.etag,
-    lastModified: prevSnapshot?.lastModified,
-  });
+  const fetched = await fetchText(
+    source.url,
+    {
+      etag: prevSnapshot?.etag,
+      lastModified: prevSnapshot?.lastModified,
+    },
+    sourceFetchOptions(source)
+  );
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }
@@ -830,10 +848,14 @@ async function collectHtmlChangelog(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const fetched = await fetchText(source.url, {
-    etag: prevSnapshot?.etag,
-    lastModified: prevSnapshot?.lastModified,
-  });
+  const fetched = await fetchText(
+    source.url,
+    {
+      etag: prevSnapshot?.etag,
+      lastModified: prevSnapshot?.lastModified,
+    },
+    sourceFetchOptions(source)
+  );
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }
@@ -980,10 +1002,14 @@ async function collectHnAlgolia(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const fetched = await fetchText(source.url, {
-    etag: prevSnapshot?.etag,
-    lastModified: prevSnapshot?.lastModified,
-  });
+  const fetched = await fetchText(
+    source.url,
+    {
+      etag: prevSnapshot?.etag,
+      lastModified: prevSnapshot?.lastModified,
+    },
+    sourceFetchOptions(source)
+  );
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }
@@ -1059,10 +1085,14 @@ async function collectHfDailyPapers(
   limit: number,
   nowIso: string
 ): Promise<CollectSourceOutput> {
-  const fetched = await fetchText(source.url, {
-    etag: prevSnapshot?.etag,
-    lastModified: prevSnapshot?.lastModified,
-  });
+  const fetched = await fetchText(
+    source.url,
+    {
+      etag: prevSnapshot?.etag,
+      lastModified: prevSnapshot?.lastModified,
+    },
+    sourceFetchOptions(source)
+  );
   if (fetched.notModified) {
     return buildNotModifiedOutput(source, prevSnapshot, nowIso, fetched);
   }

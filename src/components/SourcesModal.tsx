@@ -224,6 +224,18 @@ export function SourcesModal({
                         {report?.error ? (
                           <p className="mt-1 text-[11px] text-danger">{report.error}</p>
                         ) : null}
+                        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-ink-subtle">
+                          {report?.durationMs !== undefined ? (
+                            <span translate="no" className="font-mono">
+                              {dict.sourcesModal.tookMs(report.durationMs)}
+                            </span>
+                          ) : null}
+                          {report?.lastSuccessAt ? (
+                            <span translate="no" className="font-mono">
+                              {dict.sourcesModal.lastSuccess(report.lastSuccessAt)}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
 
                       <div className="shrink-0 text-right">

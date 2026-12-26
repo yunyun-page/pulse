@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   MAX_PRERELEASE_ITEMS,
   MAX_STABLE_OFFICIAL_ITEMS,
+  buildOfficialHeadline,
   normalizeStoredOfficialItem,
   selectOfficialItemsForStorage,
 } from "./releases";
@@ -87,4 +88,64 @@ test("selectOfficialItemsForStorage caps pre-releases when only pre-releases exi
   );
   const selected = selectOfficialItemsForStorage(prerelease, 150);
   assert.equal(selected.length, MAX_PRERELEASE_ITEMS);
+});
+
+test("buildOfficialHeadline adds release context to bare version titles", () => {
+  const headline = buildOfficialHeadline({
+    sourceName: "llama.cpp",
+    title: "b13716",
+    headline: "b13716",
+    summary: ["sycl: pack short rows into one work-group for contiguous CONCAT"],
+    isPrerelease: false,
+  });
+  assert.equal(
+    headline,
+    "llama.cpp b13716 — sycl: pack short rows into one work-group for contiguous CONCAT"
+  );
+});
+
+test("buildOfficialHeadline annotates pre-release builds and leaves informative headlines alone", () => {
+  const prerelease = buildOfficialHeadline({
+    sourceName: "Ollama",
+    title: "v0.40.26-rc1",
+    headline: "v0.40.26-rc1",
+    summary: ["mlxrunner: isolate the scoring scratch cache test"],
+    isPrerelease: true,
+  });
+  assert.equal(
+    prerelease,
+    "Ollama v0.40.26-rc1 (pre-release) — mlxrunner: isolate the scoring scratch cache test"
+  );
+
+  const curated = buildOfficialHeadline({
+    sourceName: "OpenAI News",
+    title: "Introducing a new model",
+    headline: "Introducing a new model",
+    summary: ["A substantive description of the release"],
+    isPrerelease: false,
+  });
+  assert.equal(curated, "Introducing a new model");
+});
+
+test("buildOfficialHeadline skips when there is no summary or headline already differs", () => {
+  assert.equal(
+    buildOfficialHeadline({
+      sourceName: "llama.cpp",
+      title: "b13716",
+      headline: "b13716",
+      summary: [],
+      isPrerelease: false,
+    }),
+    "b13716"
+  );
+  assert.equal(
+    buildOfficialHeadline({
+      sourceName: "llama.cpp",
+      title: "b13716",
+      headline: "Already a curated headline",
+      summary: ["Some change"],
+      isPrerelease: false,
+    }),
+    "Already a curated headline"
+  );
 });

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import {
+  canonicalizeUrl,
   cleanSummaryLine,
   decodeHtmlEntities,
   isGenericDevImpact,
@@ -149,4 +150,13 @@ test("stripHtml enforces input size cap before sanitization", () => {
   const oversized = "x".repeat(MAX_STRIP_HTML_INPUT_CHARS + 50_000);
   const result = stripHtml(oversized);
   assert.equal(result.length, MAX_STRIP_HTML_INPUT_CHARS);
+});
+
+test("canonicalizeUrl strips extended tracking parameters and fragments", () => {
+  assert.equal(
+    canonicalizeUrl(
+      "https://www.Example.com/post/?utm_source=x&msclkid=abc&ttclid=def&twclid=ghi&igshid=jkl&li_fat_id=mno&_ga=1&id=42#section"
+    ),
+    "https://example.com/post?id=42"
+  );
 });

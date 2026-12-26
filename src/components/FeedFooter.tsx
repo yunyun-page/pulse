@@ -36,6 +36,12 @@ export function FeedFooter({
             <Link href={`${prefix}/compute`} className={linkClass}>
               {dict.footer.computeFeed}
             </Link>
+            <Link
+              href={`${prefix}/${domain === "hardware" ? "compute" : "ai"}/digest`}
+              className={linkClass}
+            >
+              {dict.digest.navLabel}
+            </Link>
             <a href="/ai/rss.xml" className={linkClass}>
               {dict.footer.aiRss}
             </a>

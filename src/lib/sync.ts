@@ -23,6 +23,7 @@ import type {
   RawCandidate,
   RumorEvaluation,
   SourceConfig,
+  SourceSnapshot,
   SyncResult,
   SyncSourceReport,
   Track,
@@ -49,6 +50,24 @@ const MAX_OFFICIAL_ITEMS = 150;
 const MAX_RUMOR_ITEMS = 100;
 const MAX_UPGRADE_RUMORS_PER_SYNC = 12;
 const RECENT_RUMOR_WINDOW_MS = 72 * 60 * 60 * 1000;
+
+/**
+ * Sources may declare a minimum collection interval (`pollIntervalMinutes`)
+ * to avoid hammering slow-moving upstreams every scheduler tick. Sources
+ * without the field (or invalid snapshot timestamps) are always due.
+ */
+export function isSourceDue(
+  source: Pick<SourceConfig, "pollIntervalMinutes">,
+  snapshot: Pick<SourceSnapshot, "lastCheckedAt"> | undefined,
+  nowMs: number
+): boolean {
+  const intervalMs = (source.pollIntervalMinutes ?? 0) * 60_000;
+  if (intervalMs <= 0) return true;
+  if (!snapshot?.lastCheckedAt) return true;
+  const lastCheckedMs = Date.parse(snapshot.lastCheckedAt);
+  if (!Number.isFinite(lastCheckedMs)) return true;
+  return nowMs - lastCheckedMs >= intervalMs;
+}
 
 function ensureCorroboratingSources(item: UpdateItem): CorroboratingSource[] {
   if (Array.isArray(item.corroboratingSources) && item.corroboratingSources.length > 0) {
@@ -175,16 +194,21 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
     }
   }
 
+  const nowMs = Date.parse(syncedAt);
   const targetSources = domainSources.filter(
-    (s) => s.enabled && (track === "all" || s.track === track)
+    (s) =>
+      s.enabled &&
+      (track === "all" || s.track === track) &&
+      isSourceDue(s, snapshots[s.id], nowMs)
   );
 
   const settled = await Promise.allSettled(
     targetSources.map(async (source) => {
       const perSourceLimit =
         limitPerSource ?? (source.track === "official" ? officialLimit : rumorLimit);
+      const startedAt = Date.now();
       const output = await collectFromSource(source, snapshots[source.id], perSourceLimit);
-      return { source, output };
+      return { source, output, durationMs: Date.now() - startedAt };
     })
   );
 
@@ -203,7 +227,7 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
     const result = settled[i];
 
     if (result.status === "fulfilled") {
-      const { output } = result.value;
+      const { output, durationMs } = result.value;
       snapshots[source.id] = output.nextSnapshot;
 
       let sourceNewCount = 0;
@@ -264,6 +288,8 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
         status: "ok",
         fetchedCount: output.fetchedCount,
         newCount: sourceNewCount,
+        durationMs,
+        lastSuccessAt: output.nextSnapshot.lastSuccessAt,
       };
       reportBySourceId.set(source.id, report);
       currentReports.push(report);
@@ -291,6 +317,7 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
         status: "error",
         fetchedCount: 0,
         newCount: 0,
+        ...(prev?.lastSuccessAt ? { lastSuccessAt: prev.lastSuccessAt } : {}),
         error: errorMessage,
       };
       reportBySourceId.set(source.id, report);

@@ -19,6 +19,10 @@ export async function GET() {
     { loc: `${SITE_URL}/compute`, lastmod: hwLastMod, changefreq: "hourly", priority: "0.9" },
     { loc: `${SITE_URL}/ko/ai`, lastmod: aiLastMod, changefreq: "hourly", priority: "1.0" },
     { loc: `${SITE_URL}/ko/compute`, lastmod: hwLastMod, changefreq: "hourly", priority: "0.9" },
+    { loc: `${SITE_URL}/ai/digest`, lastmod: aiLastMod, changefreq: "daily", priority: "0.8" },
+    { loc: `${SITE_URL}/compute/digest`, lastmod: hwLastMod, changefreq: "daily", priority: "0.7" },
+    { loc: `${SITE_URL}/ko/ai/digest`, lastmod: aiLastMod, changefreq: "daily", priority: "0.8" },
+    { loc: `${SITE_URL}/ko/compute/digest`, lastmod: hwLastMod, changefreq: "daily", priority: "0.7" },
   ];
 
   for (const hub of getOfficialVendorHubs("ai")) {

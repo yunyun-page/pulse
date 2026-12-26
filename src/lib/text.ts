@@ -306,7 +306,22 @@ export function toIsoDate(value?: string | number | null): string {
   return new Date().toISOString();
 }
 
-const TRACKING_PARAMS = new Set(["ref", "source", "fbclid", "gclid", "mc_cid", "mc_eid"]);
+const TRACKING_PARAMS = new Set([
+  "ref",
+  "source",
+  "fbclid",
+  "gclid",
+  "dclid",
+  "msclkid",
+  "twclid",
+  "ttclid",
+  "igshid",
+  "li_fat_id",
+  "mc_cid",
+  "mc_eid",
+  "vero_id",
+  "_ga",
+]);
 
 /**
  * Normalize a URL by stripping www., hash fragments, trailing slashes, and tracking parameters.

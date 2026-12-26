@@ -8,6 +8,7 @@ import {
 } from "./geminiQuota";
 import { compactWhitespace, sanitizeSummaryLines } from "./text";
 import { isPrereleaseVersion } from "./prerelease";
+import { buildOfficialHeadline } from "./releases";
 import type {
   Audience,
   Category,
@@ -690,6 +691,14 @@ export function buildOfficialItem(source: SourceConfig, candidate: RawCandidate)
   const base = classifyByRules(source, candidate);
   const isPrerelease = isPrereleaseVersion(candidate.title);
 
+  const headline = buildOfficialHeadline({
+    sourceName: source.name,
+    title: candidate.title,
+    headline: base.headline,
+    summary: base.summary,
+    isPrerelease,
+  });
+
   return {
     id: candidate.externalId,
     domain: source.domain ?? "ai",
@@ -698,7 +707,7 @@ export function buildOfficialItem(source: SourceConfig, candidate: RawCandidate)
     sourceName: source.name,
     vendor: source.vendor,
     title: candidate.title,
-    headline: base.headline,
+    headline,
     summary: base.summary,
     importance: isPrerelease ? "patch" : base.importance,
     audiences: base.audiences,

@@ -82,6 +82,11 @@ export interface SourceConfig {
   enabled: boolean;
   aiFilter?: boolean;
   topicFilter?: "ai" | "hardware";
+  /** Optional per-source fetch overrides (headers/timeout) for flaky upstreams. */
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+  /** Optional minimum collection interval in minutes (defaults to the scheduler tick). */
+  pollIntervalMinutes?: number;
 }
 
 export interface RawCandidate {
@@ -167,6 +172,10 @@ export interface SyncSourceReport {
   status: "ok" | "error";
   fetchedCount: number;
   newCount: number;
+  /** Wall-clock collection duration in milliseconds. */
+  durationMs?: number;
+  /** Most recent successful collection timestamp for this source. */
+  lastSuccessAt?: string;
   error?: string;
 }
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getSourcesByDomain } from "./sources";
 import { readSnapshots, readStore } from "./storage";
-import { runSync } from "./sync";
+import { isSourceDue, runSync } from "./sync";
 import type { SourceSnapshot, StoreData } from "./types";
 
 const VALID_RSS = `<?xml version="1.0" encoding="UTF-8"?>
@@ -34,6 +34,32 @@ const VALID_OPENROUTER = JSON.stringify({
 const VALID_HTML = `<!doctype html><html><body>
 <article><a href="/changelog/v2"><h2>Version 2.0</h2></a><time datetime="2026-12-21T00:00:00Z">Dec 21</time><p>New features.</p></article>
 </body></html>`;
+
+test("isSourceDue honors pollIntervalMinutes against snapshot lastCheckedAt", () => {
+  const now = Date.parse("2026-12-26T12:00:00.000Z");
+  assert.equal(isSourceDue({}, { lastCheckedAt: "2026-12-26T11:59:00.000Z" }, now), true);
+  assert.equal(
+    isSourceDue(
+      { pollIntervalMinutes: 60 },
+      { lastCheckedAt: "2026-12-26T11:30:00.000Z" },
+      now
+    ),
+    false
+  );
+  assert.equal(
+    isSourceDue(
+      { pollIntervalMinutes: 60 },
+      { lastCheckedAt: "2026-12-26T10:59:00.000Z" },
+      now
+    ),
+    true
+  );
+  assert.equal(isSourceDue({ pollIntervalMinutes: 60 }, undefined, now), true);
+  assert.equal(
+    isSourceDue({ pollIntervalMinutes: 60 }, { lastCheckedAt: "not-a-date" }, now),
+    true
+  );
+});
 
 test("runSync persists validators on 200, handles 304 as ok with 0 fetched, and preserves validators on transient error", async () => {
   const tempDir = mkdtempSync(path.join(tmpdir(), "pulse-sync-test-"));

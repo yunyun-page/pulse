@@ -159,6 +159,13 @@ export function FeedHeader({
                 <span>{dict.breadcrumb.compute}</span>
               </Link>
             </nav>
+            <Link
+              href={`${prefix}/${domain === "hardware" ? "compute" : "ai"}/digest`}
+              className="inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-tone-info-bg sm:min-h-8"
+            >
+              <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{dict.digest.navLabel}</span>
+            </Link>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

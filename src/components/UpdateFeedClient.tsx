@@ -40,6 +40,10 @@ const SourcesModal = dynamic(
   () => import("./SourcesModal").then((m) => m.SourcesModal),
   { ssr: false }
 );
+const CommandPalette = dynamic(
+  () => import("./CommandPalette").then((m) => m.CommandPalette),
+  { ssr: false }
+);
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { parseStringArray } from "@/lib/persistentState";
@@ -56,6 +60,8 @@ import {
   type UpdatesResponse,
 } from "@/hooks/useFeedPolling";
 import { useScrollDirectionReveal } from "@/hooks/useScrollDirectionReveal";
+import { useFeedShortcuts } from "@/hooks/useFeedShortcuts";
+import type { CommandAction } from "./CommandPalette";
 import type {
   ClientUpdateItem,
   Domain,
@@ -386,6 +392,7 @@ export function UpdateFeedClient({
 
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [chromeFocused, setChromeFocused] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>("system");
   const topChromeRef = useRef<HTMLDivElement | null>(null);
@@ -788,6 +795,120 @@ export function UpdateFeedClient({
     void refreshFromServer();
   }, [refreshFromServer]);
 
+  const handleFocusSearch = useCallback(() => {
+    const input = document.getElementById("feed-search");
+    if (input instanceof HTMLElement) input.focus();
+  }, []);
+
+  useFeedShortcuts(
+    {
+      onOpenPalette: () => setPaletteOpen(true),
+      onFocusSearch: handleFocusSearch,
+      onTrack: (track) => setActiveTrack(track),
+      onRefresh: handleManualRefresh,
+      onToggleAutoRefresh: handleToggleAutoRefresh,
+    },
+    { paletteOpen }
+  );
+
+  const commandActions = useMemo<CommandAction[]>(() => {
+    const prefix = locale === "ko" ? "/ko" : "";
+    const domainSegment = domain === "hardware" ? "compute" : "ai";
+    const go = (path: string) => {
+      window.location.assign(path);
+    };
+    return [
+      {
+        id: "search",
+        label: dict.commands.actions.search,
+        hint: "/",
+        run: handleFocusSearch,
+      },
+      {
+        id: "track-official",
+        label: dict.commands.actions.trackOfficial,
+        hint: "1",
+        run: () => setActiveTrack("official"),
+      },
+      {
+        id: "track-rumor",
+        label: dict.commands.actions.trackRumor,
+        hint: "2",
+        run: () => setActiveTrack("rumor"),
+      },
+      {
+        id: "refresh",
+        label: dict.commands.actions.refresh,
+        hint: "R",
+        run: handleManualRefresh,
+      },
+      {
+        id: "toggle-auto-refresh",
+        label: dict.commands.actions.toggleAutoRefresh,
+        hint: "P",
+        run: handleToggleAutoRefresh,
+      },
+      {
+        id: "sources",
+        label: dict.commands.actions.openSources,
+        run: () => setSourcesOpen(true),
+      },
+      {
+        id: "reset-filters",
+        label: dict.commands.actions.resetFilters,
+        run: resetFilters,
+      },
+      {
+        id: "theme-light",
+        label: dict.commands.actions.themeLight,
+        run: () => handleSelectTheme("light"),
+      },
+      {
+        id: "theme-dark",
+        label: dict.commands.actions.themeDark,
+        run: () => handleSelectTheme("dark"),
+      },
+      {
+        id: "theme-system",
+        label: dict.commands.actions.themeSystem,
+        run: () => handleSelectTheme("system"),
+      },
+      {
+        id: "go-digest",
+        label: dict.commands.actions.goDigest,
+        run: () => go(`${prefix}/${domainSegment}/digest`),
+      },
+      {
+        id: "go-ai",
+        label: dict.commands.actions.goAi,
+        run: () => go(`${prefix}/ai`),
+      },
+      {
+        id: "go-compute",
+        label: dict.commands.actions.goCompute,
+        run: () => go(`${prefix}/compute`),
+      },
+      {
+        id: "copy-link",
+        label: dict.commands.actions.copyLink,
+        run: () => {
+          if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+            void navigator.clipboard.writeText(window.location.href).catch(() => {});
+          }
+        },
+      },
+    ];
+  }, [
+    dict,
+    domain,
+    locale,
+    handleFocusSearch,
+    handleManualRefresh,
+    handleToggleAutoRefresh,
+    resetFilters,
+    handleSelectTheme,
+  ]);
+
   useEffect(() => {
     if (!pendingFocus) return;
     if (pendingFocus.type === "item") {
@@ -1142,6 +1263,14 @@ export function UpdateFeedClient({
             sourcesCount={sourcesCount}
             dict={dict}
             onClose={handleCloseSources}
+          />
+        )}
+
+        {paletteOpen && (
+          <CommandPalette
+            dict={dict}
+            actions={commandActions}
+            onClose={() => setPaletteOpen(false)}
           />
         )}
 
