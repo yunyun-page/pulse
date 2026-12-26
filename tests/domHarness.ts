@@ -439,7 +439,7 @@ export function installDomEnvironment(): DomTestEnvironment {
           loc.search = parsed.search;
           loc.hash = parsed.hash;
           loc.href = parsed.href;
-          for (const cb of windowListeners.get("historychange") ?? []) cb();
+          for (const cb of windowListeners.get("historychange") ?? []) cb({ type: "historychange" });
         }
       },
       replaceState(_state: unknown, _title: string, url?: string | URL | null) {
@@ -449,7 +449,7 @@ export function installDomEnvironment(): DomTestEnvironment {
           loc.search = parsed.search;
           loc.hash = parsed.hash;
           loc.href = parsed.href;
-          for (const cb of windowListeners.get("historychange") ?? []) cb();
+          for (const cb of windowListeners.get("historychange") ?? []) cb({ type: "historychange" });
         }
       },
     },
@@ -516,12 +516,6 @@ export function installDomEnvironment(): DomTestEnvironment {
     },
     clearInterval(id: number) {
       intervals.delete(id);
-    },
-    setTimeout(cb: (...args: unknown[]) => void, delay?: number) {
-      return globalThis.setTimeout(cb, delay);
-    },
-    clearTimeout(id: ReturnType<typeof globalThis.setTimeout>) {
-      globalThis.clearTimeout(id);
     },
     HTMLIFrameElement: class {},
     HTMLElement: FakeNode,

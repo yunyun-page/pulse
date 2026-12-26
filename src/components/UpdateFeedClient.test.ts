@@ -77,6 +77,7 @@ function makeBaseProps(overrides: Record<string, unknown> = {}) {
   return {
     domain: "ai" as const,
     locale: "en" as const,
+    dict: en,
     initialUpdates: [makeItem("u-1"), makeItem("u-2")],
     initialTotal: 5,
     initialHasMore: true,
@@ -88,8 +89,15 @@ function makeBaseProps(overrides: Record<string, unknown> = {}) {
     },
     initialRumorVendors: [],
     initialLastSyncedAt: "2026-04-01T12:10:00Z",
-    initialSyncLogs: [],
-    sources: TEST_SOURCES,
+    sourcesCount: TEST_SOURCES.length,
+    rumorSourceCount: TEST_SOURCES.filter((s) => s.track === "rumor").length,
+    officialVendors: Array.from(
+      new Set(
+        TEST_SOURCES.filter((s) => s.enabled && s.track === "official").map(
+          (s) => s.vendor
+        )
+      )
+    ),
     evaluator: { mode: "gemini" as const, model: "gemini-3.8-flash" },
     initialBuildId: "build-1",
     ...overrides,
