@@ -1226,3 +1226,408 @@ test("Gemini parallel prefetch and overlapped KV writes reduce latency under sim
     );
   });
 });
+
+const SIMPLE_BATCH_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "string" } },
+        required: ["id"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
+test("callLlmJsonBatch overlaps independent chunks up to concurrency 3 and preserves deterministic input index order", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const finishOrder: string[] = [];
+  // Intentionally resolve earlier chunks slower so completion order is reversed.
+  const delaysById: Record<string, number> = {
+    c0: 70,
+    c1: 50,
+    c2: 15,
+    c3: 30,
+    c4: 10,
+  };
+
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+        const id = parsed.items[0].id;
+        inFlight++;
+        if (inFlight > maxInFlight) maxInFlight = inFlight;
+        try {
+          await new Promise((resolve) => setTimeout(resolve, delaysById[id] ?? 10));
+          finishOrder.push(id);
+          return { output_text: JSON.stringify({ items: [{ id }] }) };
+        } finally {
+          inFlight--;
+        }
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const inputJsons = ["c0", "c1", "c2", "c3", "c4"].map((id) =>
+      JSON.stringify({ items: [{ id }] })
+    );
+    const result = await callLlmJsonBatch<{ id: string }>({
+      systemInstruction: "Translate.",
+      schema: SIMPLE_BATCH_SCHEMA,
+      inputJsons,
+      modelChain: ["gemini-3.5-flash-lite"],
+      runtimeOptions: {
+        geminiClient: client,
+        geminiQuotaStore: createMemoryGeminiQuotaStore(),
+        sleep: async () => {},
+      },
+    });
+
+    assert.equal(maxInFlight, 3, "Worker pool should overlap chunks up to the default cap of 3");
+    assert.notDeepEqual(
+      finishOrder,
+      ["c0", "c1", "c2", "c3", "c4"],
+      "Chunks should finish out of order to verify index-based reassembly"
+    );
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ["c0", "c1", "c2", "c3", "c4"]
+    );
+    assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+  });
+});
+
+function createVirtualClock() {
+  let virtualNow = 0;
+  type TimerEntry = { at: number; seq: number; resolve: () => void };
+  const timers: TimerEntry[] = [];
+  let seq = 0;
+  let pumpScheduled = false;
+
+  const pumpTimers = () => {
+    if (pumpScheduled) return;
+    pumpScheduled = true;
+    setImmediate(() => {
+      pumpScheduled = false;
+      if (timers.length === 0) return;
+      timers.sort((a, b) => a.at - b.at || a.seq - b.seq);
+      const nextAt = timers[0].at;
+      if (nextAt > virtualNow) virtualNow = nextAt;
+      while (timers.length > 0 && timers[0].at <= virtualNow) {
+        const entry = timers.shift()!;
+        entry.resolve();
+      }
+      if (timers.length > 0) pumpTimers();
+    });
+  };
+
+  return {
+    now: () => virtualNow,
+    wait: (ms: number) =>
+      new Promise<void>((resolve) => {
+        timers.push({ at: virtualNow + Math.max(0, ms), seq: seq++, resolve });
+        pumpTimers();
+      }),
+  };
+}
+
+test("callLlmJsonBatch serializes GeminiRateLimiter slots at 4,500ms intervals and overlaps 3-chunk latency", async () => {
+  const clock = createVirtualClock();
+  const startTimes: number[] = [];
+  const endTimes: number[] = [];
+  const LLM_LATENCY_MS = 15_000;
+
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+        startTimes.push(clock.now());
+        await clock.wait(LLM_LATENCY_MS);
+        endTimes.push(clock.now());
+        return { output_text: JSON.stringify({ items: parsed.items }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const inputJsons = ["chunk-0", "chunk-1", "chunk-2"].map((id) =>
+      JSON.stringify({ items: [{ id }] })
+    );
+    const result = await callLlmJsonBatch<{ id: string }>({
+      systemInstruction: "Translate.",
+      schema: SIMPLE_BATCH_SCHEMA,
+      inputJsons,
+      modelChain: ["gemini-3.5-flash-lite"],
+      runtimeOptions: {
+        geminiClient: client,
+        geminiQuotaStore: createMemoryGeminiQuotaStore(),
+        now: clock.now,
+        sleep: clock.wait,
+      },
+    });
+
+    // gemini-3.5-flash-lite is 15 RPM -> minIntervalMs = ceil(60000 / 15) + 500 = 4,500ms.
+    assert.deepEqual(startTimes, [0, 4_500, 9_000]);
+    assert.deepEqual(endTimes, [15_000, 19_500, 24_000]);
+    // Sequential sum would be 3 * 15,000 = 45,000ms; paced overlap finishes in 24,000ms.
+    assert.equal(clock.now(), 24_000);
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ["chunk-0", "chunk-1", "chunk-2"]
+    );
+  });
+});
+
+test("callLlmJsonBatch real-time 3-chunk benchmark finishes faster than sequential latency sum", async () => {
+  const CHUNK_LATENCY_MS = 70;
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+        await new Promise((resolve) => setTimeout(resolve, CHUNK_LATENCY_MS));
+        return { output_text: JSON.stringify({ items: parsed.items }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const inputJsons = ["rt-0", "rt-1", "rt-2"].map((id) =>
+      JSON.stringify({ items: [{ id }] })
+    );
+    const start = performance.now();
+    const result = await callLlmJsonBatch<{ id: string }>({
+      systemInstruction: "Translate.",
+      schema: SIMPLE_BATCH_SCHEMA,
+      inputJsons,
+      modelChain: ["gemini-3.5-flash-lite"],
+      runtimeOptions: {
+        geminiClient: client,
+        geminiQuotaStore: createMemoryGeminiQuotaStore(),
+        // Non-advancing clock verifies clean exit from acquire() without spinning.
+        now: () => 1_700_000_000_000,
+        sleep: async () => {},
+      },
+    });
+    const elapsedMs = performance.now() - start;
+
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ["rt-0", "rt-1", "rt-2"]
+    );
+    // Sequential baseline would be >= 210ms (3 * 70ms); overlapped execution should finish ~70ms.
+    assert.ok(
+      elapsedMs < 170,
+      `Expected overlapped 3-chunk batch to finish < 170ms, took ${Math.round(elapsedMs)}ms`
+    );
+  });
+});
+
+test("callLlmJsonBatch deduplicates concurrent loadGeminiQuotaState reads across overlapping chunks", async () => {
+  const fixedNow = Date.UTC(2026, 11, 22, 18, 0, 0);
+  const fakeKv = createFakeKv({ getDelayMs: 25 });
+  const quotaStore = createKvGeminiQuotaStore(undefined, fakeKv.kv);
+  let storeGetCalls = 0;
+  const countingStore: GeminiQuotaStore = {
+    async get(model, nowMs) {
+      storeGetCalls++;
+      return quotaStore.get(model, nowMs);
+    },
+    recordAttempt: (model, nowMs) => quotaStore.recordAttempt(model, nowMs),
+    markExhausted: (model, untilMs, nowMs) => quotaStore.markExhausted(model, untilMs, nowMs),
+    markDisabled: (model, untilMs, nowMs) => quotaStore.markDisabled(model, untilMs, nowMs),
+  };
+
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return { output_text: JSON.stringify({ items: parsed.items }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const inputJsons = ["q0", "q1", "q2"].map((id) => JSON.stringify({ items: [{ id }] }));
+    const result = await callLlmJsonBatch<{ id: string }>({
+      systemInstruction: "Translate.",
+      schema: SIMPLE_BATCH_SCHEMA,
+      inputJsons,
+      modelChain: ["gemini-3.5-flash-lite"],
+      runtimeOptions: {
+        geminiClient: client,
+        geminiQuotaStore: countingStore,
+        now: () => fixedNow,
+        sleep: async () => {},
+      },
+    });
+
+    assert.equal(storeGetCalls, 1, "Concurrent chunks should share a single in-flight quotaStore.get");
+    // One quotaStore.get performs 2 KV reads (daily + disabled).
+    assert.equal(fakeKv.getKeys.length, 2);
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ["q0", "q1", "q2"]
+    );
+  });
+});
+
+test("callLlmJsonBatch applies GeminiRateLimiter noteBurst to queued concurrent callers", async () => {
+  const clock = createVirtualClock();
+  const callEvents: Array<{ id: string; at: number }> = [];
+  let firstChunkFailedOnce = false;
+
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+        const id = parsed.items[0].id;
+        callEvents.push({ id, at: clock.now() });
+        if (id === "b0" && !firstChunkFailedOnce) {
+          firstChunkFailedOnce = true;
+          await clock.wait(1_000);
+          throw Object.assign(new Error("Please retry in 8s. RATE_LIMIT_EXCEEDED"), { status: 429 });
+        }
+        await clock.wait(500);
+        return { output_text: JSON.stringify({ items: [{ id }] }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const inputJsons = ["b0", "b1"].map((id) => JSON.stringify({ items: [{ id }] }));
+    const result = await callLlmJsonBatch<{ id: string }>({
+      systemInstruction: "Translate.",
+      schema: SIMPLE_BATCH_SCHEMA,
+      inputJsons,
+      modelChain: ["gemini-3.5-flash-lite"],
+      runtimeOptions: {
+        geminiClient: client,
+        geminiQuotaStore: createMemoryGeminiQuotaStore(),
+        now: clock.now,
+        sleep: clock.wait,
+      },
+    });
+
+    // b0 starts at 0, fails with 429 retryDelayMs=8000 at t=1000 -> blockedUntil = 9000.
+    // Queued b1 must not start at t=4500; it waits until t=9000, and b0's retry waits until 9000+4500=13500.
+    assert.deepEqual(callEvents, [
+      { id: "b0", at: 0 },
+      { id: "b1", at: 9_000 },
+      { id: "b0", at: 13_500 },
+    ]);
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ["b0", "b1"]
+    );
+  });
+});
+
+test("callLlmJsonBatch preserves partial results in order when a single chunk fails with 401/403", async () => {
+  const client = {
+    interactions: {
+      create: async (params: any) => {
+        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+        const id = parsed.items[0].id;
+        if (id === "p1") {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          throw Object.assign(new Error("Forbidden"), { status: 403 });
+        }
+        await new Promise((resolve) => setTimeout(resolve, id === "p0" ? 30 : 5));
+        return { output_text: JSON.stringify({ items: [{ id }] }) };
+      },
+    },
+  };
+
+  await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
+    const inputJsons = ["p0", "p1", "p2"].map((id) => JSON.stringify({ items: [{ id }] }));
+    const result = await callLlmJsonBatch<{ id: string }>({
+      systemInstruction: "Translate.",
+      schema: SIMPLE_BATCH_SCHEMA,
+      inputJsons,
+      modelChain: ["gemini-3.5-flash-lite"],
+      runtimeOptions: {
+        geminiClient: client,
+        geminiQuotaStore: createMemoryGeminiQuotaStore(),
+        sleep: async () => {},
+      },
+    });
+
+    assert.deepEqual(
+      result.items.map((item) => item.id),
+      ["p0", "p2"]
+    );
+    assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
+  });
+});
+
+test("callLlmJsonBatch enforces OpenRouterRateLimiter maxRequestsPerRun and interval spacing under concurrency", async () => {
+  const originalFetch = globalThis.fetch;
+  let virtualNow = 1_000_000;
+  const requestStartTimes: number[] = [];
+
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    requestStartTimes.push(virtualNow);
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      model: string;
+      messages: Array<{ role: string; content: string }>;
+    };
+    const userMsg = body.messages.find((m) => m.role === "user")?.content ?? "{}";
+    const parsed = JSON.parse(userMsg) as { items: Array<{ id: string }> };
+    return new Response(
+      JSON.stringify({
+        model: body.model,
+        choices: [{ message: { content: JSON.stringify({ items: parsed.items }) } }],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    await withEnv(
+      {
+        GEMINI_API_KEY: undefined,
+        OPENROUTER_API_KEY: "test-openrouter-key",
+        OPENROUTER_RUMOR_MODELS: "stealth/tinsel-alpha",
+      },
+      async () => {
+        const inputJsons = ["or0", "or1", "or2", "or3"].map((id) =>
+          JSON.stringify({ items: [{ id }] })
+        );
+        const result = await callLlmJsonBatch<{ id: string }>({
+          systemInstruction: "Translate.",
+          schema: SIMPLE_BATCH_SCHEMA,
+          inputJsons,
+          runtimeOptions: {
+            maxRequestsPerRun: 2,
+            minRequestIntervalMs: 3_200,
+            now: () => virtualNow,
+            sleep: async (ms: number) => {
+              virtualNow += ms;
+            },
+          },
+        });
+
+        assert.equal(requestStartTimes.length, 2, "Must never exceed maxRequestsPerRun under concurrency");
+        assert.equal(
+          requestStartTimes[1] - requestStartTimes[0],
+          3_200,
+          "Concurrent OpenRouter requests must remain spaced by minRequestIntervalMs"
+        );
+        assert.equal(result.items.length, 2);
+        assert.deepEqual(
+          result.items.map((item) => item.id),
+          ["or0", "or1"]
+        );
+      }
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
