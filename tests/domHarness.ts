@@ -224,6 +224,12 @@ export function installDomEnvironment(): DomTestEnvironment {
     clearInterval(id: number) {
       intervals.delete(id);
     },
+    setTimeout(cb: (...args: unknown[]) => void, delay?: number) {
+      return globalThis.setTimeout(cb, delay);
+    },
+    clearTimeout(id: ReturnType<typeof globalThis.setTimeout>) {
+      globalThis.clearTimeout(id);
+    },
     HTMLIFrameElement: class {},
     HTMLElement: FakeNode,
     Element: FakeNode,

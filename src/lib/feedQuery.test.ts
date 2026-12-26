@@ -365,6 +365,51 @@ describe("computeFeedSummary & queryFeedUpdates", () => {
     assert.match(e3, /^W\/"[\x21-\x7e]+"$/);
   });
 
+  test("prepareInitialFeedData normalizes pinnedVendors order to match parseVendorsParam", async () => {
+    const updates = makeLargeStoreUpdates();
+    const initial = prepareInitialFeedData({
+      store: { updates },
+      domain: "ai",
+      searchParams: { subscribed: "1" },
+    });
+
+    assert.deepEqual(initial.initialQuery.vendors, [
+      "Anthropic",
+      "Cursor",
+      "Google",
+      "OpenAI",
+    ]);
+
+    const apiQueryKey = buildFeedQueryKey({
+      domain: "ai",
+      locale: "en",
+      filters: initial.initialFilters,
+      pinnedVendors: ["OpenAI", "Anthropic", "Google", "Cursor"],
+    });
+    const apiParams = new URLSearchParams(apiQueryKey);
+    apiParams.set("offset", "0");
+    apiParams.set("limit", String(DEFAULT_PAGE_SIZE));
+    const parsedApiQuery = parseUpdatesApiQuery(apiParams);
+
+    assert.deepEqual(initial.initialQuery, parsedApiQuery);
+
+    const ssrEtag = await computeQueryEtag({
+      domain: "ai",
+      lastSyncedAt: "2026-06-01T00:00:00Z",
+      locale: "en",
+      query: initial.initialQuery,
+      buildId: "b1",
+    });
+    const apiEtag = await computeQueryEtag({
+      domain: "ai",
+      lastSyncedAt: "2026-06-01T00:00:00Z",
+      locale: "en",
+      query: parsedApiQuery,
+      buildId: "b1",
+    });
+    assert.equal(ssrEtag, apiEtag);
+  });
+
   test("buildFeedQueryKey normalizes pinned vendor ordering", () => {
     const filters = {
       track: "official" as const,

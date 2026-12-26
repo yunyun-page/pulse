@@ -69,7 +69,6 @@ export async function GET(request: NextRequest) {
 
   const evaluator = resolveEvaluatorInfo(store);
   const result = queryFeedUpdates(store.updates, query);
-
   const updates = result.updates.map((item) => projectClientUpdate(item, locale));
 
   return NextResponse.json(

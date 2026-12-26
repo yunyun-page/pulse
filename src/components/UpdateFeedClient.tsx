@@ -76,6 +76,7 @@ interface UpdateFeedClientProps {
   sources: SourceConfig[];
   evaluator: EvaluatorInfo;
   initialBuildId: string;
+  initialEtag?: string;
 }
 
 interface CachedFeedPage {
@@ -113,6 +114,7 @@ export function UpdateFeedClient({
   sources,
   evaluator: initialEvaluator,
   initialBuildId,
+  initialEtag,
 }: UpdateFeedClientProps) {
   const vendorHubs = useMemo(
     () => buildVendorHubs(sources, domain),
@@ -312,6 +314,8 @@ export function UpdateFeedClient({
     recordResponseMetadata,
   } = useFeedPolling({
     activeQueryKey,
+    initialQueryKey,
+    initialEtag,
     loadedCount: items.length,
     initialLastSyncedAt,
     initialSyncLogs,

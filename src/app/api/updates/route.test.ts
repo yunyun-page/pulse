@@ -5,7 +5,12 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { NextRequest } from "next/server";
 import { GET } from "./route";
-import type { FeedCounts } from "@/lib/feedQuery";
+import { APP_BUILD_ID } from "@/lib/build-info";
+import {
+  computeQueryEtag,
+  parseUpdatesApiQuery,
+  type FeedCounts,
+} from "@/lib/feedQuery";
 import { writeStore } from "@/lib/storage";
 import type { StoreData, UpdateItem } from "@/lib/types";
 
@@ -598,5 +603,44 @@ describe("GET /api/updates", () => {
         else process.env[k] = v;
       }
     }
+  });
+
+  test("returns 304 before evaluator resolution, filtering, or client projection", async () => {
+    // Sentinel store: omits `evaluator` (forcing resolveEvaluatorInfo to scan updates)
+    // and places a null entry in `updates` so any access in resolveEvaluatorInfo,
+    // queryFeedUpdates, or projectClientUpdate throws a TypeError.
+    const sentinelStore: StoreData = {
+      lastSyncedAt: "2026-12-01T12:00:00.000Z",
+      snapshots: {},
+      syncLogs: [],
+      updates: [null as unknown as UpdateItem],
+    };
+
+    await withTempStoreData(sentinelStore, async () => {
+      const url =
+        "http://localhost/api/updates?domain=ai&track=official&locale=en&offset=0&limit=20";
+      const parsedUrl = new URL(url);
+      const expectedEtag = await computeQueryEtag({
+        domain: "ai",
+        lastSyncedAt: sentinelStore.lastSyncedAt,
+        query: parseUpdatesApiQuery(parsedUrl.searchParams),
+        locale: "en",
+        buildId: APP_BUILD_ID,
+      });
+
+      const res304 = await GET(
+        new NextRequest(url, { headers: { "if-none-match": expectedEtag } })
+      );
+      assert.equal(res304.status, 304);
+      assert.equal(res304.headers.get("ETag"), expectedEtag);
+      assert.equal(
+        res304.headers.get("Cache-Control"),
+        "public, max-age=30, stale-while-revalidate=120"
+      );
+      assert.equal(await res304.text(), "");
+
+      // Without If-None-Match, GET proceeds past the 304 guard and touches store.updates.
+      await assert.rejects(() => GET(new NextRequest(url)), TypeError);
+    });
   });
 });

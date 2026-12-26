@@ -77,6 +77,12 @@ export function parseBooleanParam(raw: string | null): boolean {
   return raw === "1" || raw === "true";
 }
 
+function normalizeVendors(vendors: readonly string[]): string[] {
+  return Array.from(
+    new Set(vendors.map((v) => v.trim()).filter(Boolean))
+  ).sort();
+}
+
 /**
  * Parse a comma-separated `vendors` query parameter.
  * Returns `undefined` when the parameter is absent so callers can distinguish
@@ -84,14 +90,7 @@ export function parseBooleanParam(raw: string | null): boolean {
  */
 export function parseVendorsParam(raw: string | null): string[] | undefined {
   if (raw === null) return undefined;
-  return Array.from(
-    new Set(
-      raw
-        .split(",")
-        .map((v) => v.trim())
-        .filter(Boolean)
-    )
-  ).sort();
+  return normalizeVendors(raw.split(","));
 }
 
 export function computeFeedSummary(updates: readonly UpdateItem[]): FeedSummary {
@@ -283,10 +282,7 @@ export function buildUpdatesApiParams({
       params.set("includePrereleases", "1");
     }
     if (filters.subscribedOnly) {
-      const normalizedVendors = Array.from(
-        new Set(pinnedVendors.map((v) => v.trim()).filter(Boolean))
-      ).sort();
-      params.set("vendors", normalizedVendors.join(","));
+      params.set("vendors", normalizeVendors(pinnedVendors).join(","));
     }
   } else {
     if (filters.credibility !== "all") {
@@ -357,6 +353,7 @@ export async function computeQueryEtag(params: {
 
 export interface InitialFeedData {
   initialFilters: FeedFilterState;
+  initialQuery: NormalizedFeedQuery;
   initialUpdates: UpdateItem[];
   initialTotal: number;
   initialHasMore: boolean;
@@ -391,10 +388,10 @@ export function prepareInitialFeedData(args: {
   const jsonLdItems = selectJsonLdItems(scopedUpdates);
   const pinnedVendors =
     initialFilters.track === "official" && initialFilters.subscribedOnly
-      ? getDefaultPinnedVendors(domain)
+      ? normalizeVendors(getDefaultPinnedVendors(domain))
       : undefined;
 
-  const result = queryFeedUpdates(store.updates, {
+  const initialQuery: NormalizedFeedQuery = {
     track: initialFilters.track,
     audience:
       initialFilters.track === "official" ? initialFilters.audience : "all",
@@ -417,10 +414,13 @@ export function prepareInitialFeedData(args: {
     vendors: pinnedVendors,
     limit: pageSize,
     offset: 0,
-  });
+  };
+
+  const result = queryFeedUpdates(store.updates, initialQuery);
 
   return {
     initialFilters,
+    initialQuery,
     initialUpdates: result.updates,
     initialTotal: result.total,
     initialHasMore: result.hasMore,
