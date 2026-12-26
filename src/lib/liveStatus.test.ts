@@ -8,7 +8,9 @@ import { ko } from "@/lib/i18n/dictionaries/ko";
 import {
   formatAutoRefreshStatusAnnouncement,
   formatFeedResultsAnnouncement,
+  formatUpdateAvailableAnnouncement,
   resolvePollStatusAnnouncement,
+  resolveUpdateBannerAnnouncement,
 } from "./liveStatus";
 
 // tsx compiles .tsx files with classic JSX transform because tsconfig uses jsx:"preserve".
@@ -297,5 +299,78 @@ describe("formatAutoRefreshStatusAnnouncement", () => {
     assert.match(html, /role="status"/);
     assert.match(html, /aria-live="polite"/);
     assert.match(html, /Automatic feed refresh paused\./);
+  });
+});
+
+describe("resolveUpdateBannerAnnouncement", () => {
+  test("formats localized update-available notices in English and Korean", () => {
+    assert.equal(
+      formatUpdateAvailableAnnouncement(en),
+      "New version available. Refresh to load the latest interface."
+    );
+    assert.equal(
+      formatUpdateAvailableAnnouncement(ko),
+      "새 버전 사용 가능. 새로고침하면 최신 인터페이스를 불러옵니다."
+    );
+  });
+
+  test("announces once per new build and re-announces only when a newer build arrives", () => {
+    const initial = resolveUpdateBannerAnnouncement({
+      availableBuildId: null,
+      dismissedBuildId: null,
+      announcedBuildId: null,
+      dict: en,
+    });
+    assert.deepEqual(initial, {
+      nextAnnouncedBuildId: null,
+      announcement: null,
+    });
+
+    const firstBuild = resolveUpdateBannerAnnouncement({
+      availableBuildId: "build-2",
+      dismissedBuildId: null,
+      announcedBuildId: initial.nextAnnouncedBuildId,
+      dict: en,
+    });
+    assert.deepEqual(firstBuild, {
+      nextAnnouncedBuildId: "build-2",
+      announcement: formatUpdateAvailableAnnouncement(en),
+    });
+
+    // Re-rendering while the same build banner is visible does not re-announce
+    const sameBuildRerender = resolveUpdateBannerAnnouncement({
+      availableBuildId: "build-2",
+      dismissedBuildId: null,
+      announcedBuildId: firstBuild.nextAnnouncedBuildId,
+      dict: en,
+    });
+    assert.deepEqual(sameBuildRerender, {
+      nextAnnouncedBuildId: "build-2",
+      announcement: null,
+    });
+
+    // Dismissing the build stays silent
+    const dismissed = resolveUpdateBannerAnnouncement({
+      availableBuildId: "build-2",
+      dismissedBuildId: "build-2",
+      announcedBuildId: sameBuildRerender.nextAnnouncedBuildId,
+      dict: en,
+    });
+    assert.deepEqual(dismissed, {
+      nextAnnouncedBuildId: "build-2",
+      announcement: null,
+    });
+
+    // A subsequent newer build announces once in the active locale
+    const newerBuild = resolveUpdateBannerAnnouncement({
+      availableBuildId: "build-3",
+      dismissedBuildId: "build-2",
+      announcedBuildId: dismissed.nextAnnouncedBuildId,
+      dict: ko,
+    });
+    assert.deepEqual(newerBuild, {
+      nextAnnouncedBuildId: "build-3",
+      announcement: formatUpdateAvailableAnnouncement(ko),
+    });
   });
 });
