@@ -39,6 +39,21 @@ export function toneClass(tone: Tone): string {
   return TONE_CLASS[tone];
 }
 
+export const TONE_CONTROL_CLASS: Record<Tone, string> = {
+  info: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-fg",
+  caution: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-fg",
+  positive: "bg-tone-positive-bg text-tone-positive-fg ring-1 ring-tone-positive-fg",
+  negative: "bg-tone-negative-bg text-tone-negative-fg ring-1 ring-tone-negative-fg",
+  neutral: "bg-tone-neutral-bg text-tone-neutral-fg ring-1 ring-tone-neutral-fg",
+  moss: "bg-tone-moss-bg text-tone-moss-fg ring-1 ring-tone-moss-fg",
+  pine: "bg-tone-pine-bg text-tone-pine-fg ring-1 ring-tone-pine-fg",
+  eucalyptus: "bg-tone-eucalyptus-bg text-tone-eucalyptus-fg ring-1 ring-tone-eucalyptus-fg",
+};
+
+export function toneControlClass(tone: Tone): string {
+  return TONE_CONTROL_CLASS[tone];
+}
+
 export function Badge({
   tone = "neutral",
   wrap = false,
@@ -68,8 +83,8 @@ const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-strong",
   secondary: "bg-surface text-ink ring-1 ring-line-control hover:bg-surface-subtle hover:ring-ink-subtle",
   ghost: "text-ink-muted hover:bg-surface-subtle hover:text-ink",
-  accent: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-ring hover:bg-accent/20",
-  signal: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-ring hover:bg-signal/20",
+  accent: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-fg hover:bg-accent/20",
+  signal: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-fg hover:bg-signal/12",
 };
 
 export function Button({
