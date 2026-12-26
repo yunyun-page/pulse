@@ -908,14 +908,15 @@ function createFakeKv(options: {
     ms > 0 ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 
   const kv: KvNamespaceLike = {
-    async get(key) {
+    async get(key: string, type: "json" | "text"): Promise<any> {
       getKeys.push(key);
       inFlightGets++;
       if (inFlightGets > maxConcurrentGets) maxConcurrentGets = inFlightGets;
       try {
         await delay(options.getDelayMs ?? 0);
         const raw = store.get(key);
-        return raw ? JSON.parse(raw) : null;
+        if (raw === undefined) return null;
+        return type === "text" ? raw : JSON.parse(raw);
       } finally {
         inFlightGets--;
       }
@@ -941,6 +942,9 @@ function createFakeKv(options: {
         putEvents.push({ key, value: parsed, startedAt, finishedAt });
         options.onPutEnd?.(key, parsed);
       }
+    },
+    async delete(key) {
+      store.delete(key);
     },
   };
 
