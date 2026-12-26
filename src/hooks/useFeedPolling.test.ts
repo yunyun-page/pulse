@@ -167,7 +167,6 @@ describe("useFeedPolling ETag seeding and expanded-window derivation", () => {
             initialEtag,
             loadedCount: DEFAULT_PAGE_SIZE,
             initialLastSyncedAt: "2026-06-01T12:00:00.000Z",
-            initialSyncLogs: [],
             initialEvaluator: { mode: "rule", model: "rule" },
             initialBuildId: "b1",
           })
@@ -269,7 +268,6 @@ describe("useFeedPolling ETag seeding and expanded-window derivation", () => {
         initialEtag,
         loadedCount: 20,
         initialLastSyncedAt: lastSyncedAt,
-        initialSyncLogs: [],
         initialEvaluator: { mode: "rule", model: "rule" },
         initialBuildId: buildId,
       };
