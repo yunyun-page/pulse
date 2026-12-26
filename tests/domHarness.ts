@@ -11,6 +11,7 @@ class FakeNode {
   style: Record<string, string> = {};
   namespaceURI = "http://www.w3.org/1999/xhtml";
   private _text = "";
+  private _listeners = new Map<string, Set<(event: unknown) => void>>();
 
   constructor(nodeType: number, nodeName: string, ownerDocument: FakeDocument) {
     this.nodeType = nodeType;
@@ -95,8 +96,24 @@ class FakeNode {
     this.attributes.delete(name);
   }
 
-  addEventListener(): void {}
-  removeEventListener(): void {}
+  addEventListener(type: string, cb: (event: unknown) => void): void {
+    let set = this._listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this._listeners.set(type, set);
+    }
+    set.add(cb);
+  }
+  removeEventListener(type: string, cb: (event: unknown) => void): void {
+    this._listeners.get(type)?.delete(cb);
+  }
+  dispatchEvent(event: { type: string; [key: string]: unknown }): boolean {
+    const set = this._listeners.get(event.type);
+    if (set) {
+      for (const cb of [...set]) cb(event);
+    }
+    return true;
+  }
 
   contains(node: FakeNode | null): boolean {
     let cur = node;
@@ -155,6 +172,8 @@ export interface DomTestEnvironment {
   document: FakeDocument;
   createContainer(): Element;
   setScrollY(y: number): void;
+  dispatchWindowEvent(type: string, event?: Record<string, unknown>): void;
+  dispatchDocumentEvent(type: string, event?: Record<string, unknown>): void;
   flushRaf(): void;
   runIntervals(): void;
   getIntervalDelays(): number[];
@@ -183,7 +202,7 @@ export function installDomEnvironment(): DomTestEnvironment {
   }
 
   const doc = new FakeDocument();
-  const scrollListeners = new Set<() => void>();
+  const windowListeners = new Map<string, Set<(event: unknown) => void>>();
   let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
   let nextRafId = 1;
   let scrollY = 0;
@@ -202,11 +221,16 @@ export function installDomEnvironment(): DomTestEnvironment {
     get pageYOffset() {
       return scrollY;
     },
-    addEventListener(type: string, cb: () => void) {
-      if (type === "scroll") scrollListeners.add(cb);
+    addEventListener(type: string, cb: (event: unknown) => void) {
+      let set = windowListeners.get(type);
+      if (!set) {
+        set = new Set();
+        windowListeners.set(type, set);
+      }
+      set.add(cb);
     },
-    removeEventListener(type: string, cb: () => void) {
-      if (type === "scroll") scrollListeners.delete(cb);
+    removeEventListener(type: string, cb: (event: unknown) => void) {
+      windowListeners.get(type)?.delete(cb);
     },
     requestAnimationFrame(cb: FrameRequestCallback) {
       const id = nextRafId++;
@@ -254,7 +278,19 @@ export function installDomEnvironment(): DomTestEnvironment {
     },
     setScrollY(y: number) {
       scrollY = y;
-      for (const cb of scrollListeners) cb();
+      const set = windowListeners.get("scroll");
+      if (set) {
+        for (const cb of [...set]) cb({ type: "scroll" });
+      }
+    },
+    dispatchWindowEvent(type: string, event: Record<string, unknown> = {}) {
+      const set = windowListeners.get(type);
+      if (set) {
+        for (const cb of [...set]) cb({ type, ...event });
+      }
+    },
+    dispatchDocumentEvent(type: string, event: Record<string, unknown> = {}) {
+      doc.dispatchEvent({ type, ...event });
     },
     flushRaf() {
       const batch = rafQueue;
@@ -270,7 +306,7 @@ export function installDomEnvironment(): DomTestEnvironment {
       return [...intervals.values()].map((entry) => entry.delay);
     },
     cleanup() {
-      scrollListeners.clear();
+      windowListeners.clear();
       rafQueue = [];
       intervals.clear();
       for (const key of GLOBAL_KEYS) {

@@ -316,6 +316,21 @@
   outline-offset: 2px;
 }
 
+@media (max-width: 639px), (max-height: 480px) {
+  :root {
+    --stroke-top: 0px;
+  }
+
+  .top-chrome {
+    position: static;
+    transform: none;
+    translate: none;
+    pointer-events: auto;
+    box-shadow: none;
+    will-change: auto;
+  }
+}
+
 @media (forced-colors: active) {
   .surface-card,
   .surface-dock,

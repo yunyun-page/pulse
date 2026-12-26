@@ -182,3 +182,112 @@ test("useScrollDirectionReveal triggers zero re-renders during steady-state scro
     env.cleanup();
   }
 });
+
+test("resolveChromeVisibility suppresses upward reveal when suppressUpwardReveal is true and advances anchorY", () => {
+  let state = resolveChromeVisibility(INITIAL_CHROME_SCROLL_STATE, 900);
+  state = resolveChromeVisibility(state, 960);
+  assert.equal(state.visible, false);
+
+  // Upward scroll during keyboard focus navigation stays hidden and updates anchorY
+  state = resolveChromeVisibility(state, 820, { suppressUpwardReveal: true });
+  assert.equal(state.visible, false);
+  assert.equal(state.elevated, true);
+  assert.equal(state.lastY, 820);
+  assert.equal(state.anchorY, 820);
+
+  // Sub-threshold upward jitter after suppression clears does not reveal
+  state = resolveChromeVisibility(state, 815);
+  assert.equal(state.visible, false);
+
+  // Deliberate upward scroll >= showDelta after suppression clears reveals
+  state = resolveChromeVisibility(state, 805);
+  assert.equal(state.visible, true);
+});
+
+test("useScrollDirectionReveal suppresses upward reveal on Shift+Tab focus outside chrome but preserves pinned and wheel reveal", async () => {
+  const env = installDomEnvironment();
+  try {
+    let latest = { visible: false, elevated: false };
+    const chromeNode = env.document.createElement("div");
+    const insideButton = env.document.createElement("button");
+    chromeNode.appendChild(insideButton);
+    const outsideLink = env.document.createElement("a");
+    env.document.body.appendChild(chromeNode);
+    env.document.body.appendChild(outsideLink);
+
+    const chromeRef = { current: chromeNode as unknown as HTMLElement };
+
+    function Harness({ pinned = false }: { pinned?: boolean }) {
+      latest = useScrollDirectionReveal({ pinned, chromeRef });
+      return React.createElement("div", {
+        "data-chrome-visible": String(latest.visible),
+      });
+    }
+
+    const container = env.createContainer();
+    const root = createRoot(container);
+
+    const scrollFrame = async (y: number) => {
+      await act(async () => {
+        env.setScrollY(y);
+        env.flushRaf();
+      });
+    };
+
+    await act(async () => {
+      root.render(React.createElement(Harness));
+    });
+
+    // Scroll down to hide chrome
+    await scrollFrame(600);
+    await scrollFrame(650);
+    assert.deepEqual(latest, { visible: false, elevated: true });
+
+    // Simulate Shift+Tab moving focus to an element outside .top-chrome,
+    // which causes browser upward focus scrolling
+    await act(async () => {
+      env.dispatchDocumentEvent("keydown", { key: "Tab", shiftKey: true });
+      env.dispatchDocumentEvent("focusin", { target: outsideLink });
+      env.setScrollY(500);
+      env.flushRaf();
+    });
+    assert.deepEqual(latest, { visible: false, elevated: true });
+
+    // A second Shift+Tab upward scroll also keeps chrome hidden
+    await act(async () => {
+      env.dispatchDocumentEvent("keydown", { key: "Tab", shiftKey: true });
+      env.dispatchDocumentEvent("focusin", { target: outsideLink });
+      env.setScrollY(350);
+      env.flushRaf();
+    });
+    assert.deepEqual(latest, { visible: false, elevated: true });
+
+    // Explicit wheel interaction clears suppression so upward scroll reveals immediately
+    await act(async () => {
+      env.dispatchWindowEvent("wheel");
+      env.setScrollY(320);
+      env.flushRaf();
+    });
+    assert.deepEqual(latest, { visible: true, elevated: true });
+
+    // Scroll down to hide again, then move keyboard focus inside .top-chrome (pinned)
+    await scrollFrame(500);
+    await scrollFrame(540);
+    assert.deepEqual(latest, { visible: false, elevated: true });
+
+    await act(async () => {
+      env.dispatchDocumentEvent("keydown", { key: "Tab", shiftKey: true });
+      env.dispatchDocumentEvent("focusin", { target: insideButton });
+      root.render(React.createElement(Harness, { pinned: true }));
+      env.setScrollY(480);
+      env.flushRaf();
+    });
+    assert.deepEqual(latest, { visible: true, elevated: true });
+
+    await act(async () => {
+      root.unmount();
+    });
+  } finally {
+    env.cleanup();
+  }
+});

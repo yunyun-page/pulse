@@ -119,8 +119,8 @@ export function FeedHeader({
   return (
     <header className="relative overflow-hidden border-b border-line bg-surface">
       <div className="relative z-10 mx-auto max-w-feed px-4 py-2.5 sm:py-2.5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
             <div className="brand-lockup flex shrink-0 items-center gap-2 sm:gap-3">
               <YunyunHubLink label={dict.aria.yunyunHub} responsive />
               <span
