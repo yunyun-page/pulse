@@ -3,7 +3,17 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Cpu, Monitor, Moon, Radio, Sparkles, Sun } from "lucide-react";
+import {
+  Cpu,
+  Monitor,
+  Moon,
+  Pause,
+  Play,
+  Radio,
+  RefreshCw,
+  Sparkles,
+  Sun,
+} from "lucide-react";
 import { RelativeTime } from "./FeedTime";
 import { YunyunHubLink } from "./YunyunHubLink";
 import { Button, cn, segmentClass } from "./ui";
@@ -27,6 +37,9 @@ interface FeedHeaderProps {
   onSelectTheme: (next: ThemePreference) => void;
   lastSyncedAt: string | null;
   pollStatus?: PollStatus;
+  autoRefreshPaused?: boolean;
+  onToggleAutoRefresh?: () => void;
+  onManualRefresh?: () => void;
   visibleCount: number;
   filteredCount: number;
   activeTotal: number;
@@ -44,6 +57,9 @@ export function FeedHeader({
   onSelectTheme,
   lastSyncedAt,
   pollStatus = "fresh",
+  autoRefreshPaused = false,
+  onToggleAutoRefresh,
+  onManualRefresh,
   visibleCount,
   filteredCount,
   activeTotal,
@@ -209,8 +225,8 @@ export function FeedHeader({
           </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-ink-subtle">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] text-ink-subtle">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span>
               {dict.header.lastChecked}{" "}
               <RelativeTime
@@ -228,7 +244,9 @@ export function FeedHeader({
                     ? "bg-danger"
                     : pollStatus === "refreshing"
                       ? "bg-signal"
-                      : "bg-success"
+                      : autoRefreshPaused
+                        ? "bg-ink-subtle"
+                        : "bg-success"
                 )}
               />
               <span>
@@ -236,9 +254,60 @@ export function FeedHeader({
                   ? dict.header.refreshFailed
                   : pollStatus === "refreshing"
                     ? dict.header.refreshing
-                    : dict.header.autoSync}
+                    : autoRefreshPaused
+                      ? dict.header.autoRefreshPaused
+                      : dict.header.autoSync}
               </span>
             </span>
+            {(onToggleAutoRefresh || onManualRefresh) && (
+              <div className="inline-flex flex-wrap items-center gap-1.5">
+                {onToggleAutoRefresh ? (
+                  <Button
+                    density="compact"
+                    variant="secondary"
+                    onClick={onToggleAutoRefresh}
+                    aria-label={
+                      autoRefreshPaused
+                        ? dict.header.resumeAutoRefresh
+                        : dict.header.pauseAutoRefresh
+                    }
+                    title={
+                      autoRefreshPaused
+                        ? dict.header.resumeAutoRefresh
+                        : dict.header.pauseAutoRefresh
+                    }
+                  >
+                    {autoRefreshPaused ? (
+                      <Play aria-hidden="true" className="h-3.5 w-3.5" />
+                    ) : (
+                      <Pause aria-hidden="true" className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {autoRefreshPaused
+                        ? dict.header.resume
+                        : dict.header.pause}
+                    </span>
+                  </Button>
+                ) : null}
+                {onManualRefresh ? (
+                  <Button
+                    density="compact"
+                    variant="secondary"
+                    onClick={onManualRefresh}
+                    disabled={pollStatus === "refreshing"}
+                  >
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        pollStatus === "refreshing" && "motion-safe:animate-spin"
+                      )}
+                    />
+                    <span>{dict.header.refreshNow}</span>
+                  </Button>
+                ) : null}
+              </div>
+            )}
           </div>
           <span className="font-mono text-[11px] tabular-nums">
             {dict.header.showing}{" "}

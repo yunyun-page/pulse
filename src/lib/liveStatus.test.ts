@@ -6,6 +6,7 @@ import { LiveStatusRegion } from "@/components/ui";
 import { en } from "@/lib/i18n/dictionaries/en";
 import { ko } from "@/lib/i18n/dictionaries/ko";
 import {
+  formatAutoRefreshStatusAnnouncement,
   formatFeedResultsAnnouncement,
   resolvePollStatusAnnouncement,
 } from "./liveStatus";
@@ -246,5 +247,55 @@ describe("resolvePollStatusAnnouncement", () => {
       dict: ko,
     });
     assert.equal(afterRecover.announcement, null);
+  });
+
+  test("emits no assertive alert when an in-flight poll resets to fresh on pause", () => {
+    const whileRefreshing = resolvePollStatusAnnouncement({
+      pollStatus: "refreshing",
+      hadPollError: false,
+      dict: en,
+    });
+    assert.equal(whileRefreshing.announcement, null);
+    assert.equal(whileRefreshing.nextHadPollError, false);
+
+    const afterPauseAbort = resolvePollStatusAnnouncement({
+      pollStatus: "fresh",
+      hadPollError: whileRefreshing.nextHadPollError,
+      dict: en,
+    });
+    assert.equal(afterPauseAbort.announcement, null);
+    assert.equal(afterPauseAbort.nextHadPollError, false);
+    assert.equal(afterPauseAbort.clearAssertive, false);
+  });
+});
+
+describe("formatAutoRefreshStatusAnnouncement", () => {
+  test("returns localized polite announcements for paused and resumed states", () => {
+    assert.equal(
+      formatAutoRefreshStatusAnnouncement(true, en),
+      en.status.autoRefreshPaused
+    );
+    assert.equal(
+      formatAutoRefreshStatusAnnouncement(false, en),
+      en.status.autoRefreshResumed
+    );
+    assert.equal(
+      formatAutoRefreshStatusAnnouncement(true, ko),
+      ko.status.autoRefreshPaused
+    );
+    assert.equal(
+      formatAutoRefreshStatusAnnouncement(false, ko),
+      ko.status.autoRefreshResumed
+    );
+
+    const html = renderToStaticMarkup(
+      createElement(LiveStatusRegion, {
+        message: formatAutoRefreshStatusAnnouncement(true, en),
+        politeness: "polite",
+      })
+    );
+    assert.match(html, /role="status"/);
+    assert.match(html, /aria-live="polite"/);
+    assert.match(html, /Automatic feed refresh paused\./);
   });
 });

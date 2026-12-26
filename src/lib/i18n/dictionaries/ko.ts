@@ -26,6 +26,12 @@ export const ko: Dictionary = {
     themeTitle: (label) => `테마: ${label}`,
     lastChecked: "마지막 확인:",
     autoSync: "30분 자동 동기화 · 5분 자동 새로고침",
+    autoRefreshPaused: "30분 자동 동기화 · 자동 새로고침 일시정지됨",
+    pauseAutoRefresh: "자동 새로고침 일시정지",
+    resumeAutoRefresh: "자동 새로고침 재개",
+    pause: "일시정지",
+    resume: "재개",
+    refreshNow: "지금 새로고침",
     refreshing: "새로고침 중…",
     refreshFailed: "새로고침 실패 · 마지막으로 불러온 업데이트를 표시 중",
     showing: "표시 중",
@@ -142,6 +148,8 @@ export const ko: Dictionary = {
     searchResultsCount: (count, query) =>
       `“${query}”에 대한 업데이트 ${count}개를 찾았습니다.`,
     refreshRecovered: "피드 연결이 복구되었습니다. 업데이트가 최신 상태입니다.",
+    autoRefreshPaused: "자동 피드 새로고침이 일시정지되었습니다.",
+    autoRefreshResumed: "자동 피드 새로고침이 재개되었습니다.",
   },
   loadMore: "업데이트 더 불러오기",
   breadcrumb: {
