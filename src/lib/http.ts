@@ -6,6 +6,25 @@ export function ifNoneMatchMatches(header: string | null, etag: string): boolean
   });
 }
 
+export function ifModifiedSinceMatches(
+  header: string | null,
+  lastModified: Date | string | number | null | undefined
+): boolean {
+  if (!header || lastModified == null) return false;
+  const headerMs = Date.parse(header.trim());
+  if (!Number.isFinite(headerMs)) return false;
+
+  const resourceMs =
+    lastModified instanceof Date
+      ? lastModified.getTime()
+      : typeof lastModified === "number"
+        ? lastModified
+        : Date.parse(lastModified);
+  if (!Number.isFinite(resourceMs)) return false;
+
+  return Math.floor(resourceMs / 1000) <= Math.floor(headerMs / 1000);
+}
+
 export function resolveRootLocale(cookieHeader: string | null): "ko" | "en" {
   const language = cookieHeader
     ?.split(";")
