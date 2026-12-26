@@ -9,7 +9,29 @@ import {
   type ReactNode,
 } from "react";
 import type { Locale } from "@/lib/i18n/config";
-import { dictionaries } from "@/lib/i18n/dictionaries";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
+
+type TimeLabels = Dictionary["time"];
+
+const FALLBACK_TIME_LABELS: Record<Locale, TimeLabels> = {
+  en: {
+    neverSynced: "Never synced",
+    unknownTime: "Unknown time",
+    unknown: "Unknown",
+  },
+  ko: {
+    neverSynced: "동기화 기록 없음",
+    unknownTime: "시간 알 수 없음",
+    unknown: "알 수 없음",
+  },
+};
+
+function resolveTimeLabels(
+  locale: Locale,
+  timeLabels?: TimeLabels
+): TimeLabels {
+  return timeLabels ?? FALLBACK_TIME_LABELS[locale];
+}
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -86,11 +108,14 @@ export function formatUtcAbsolute(iso: string): string {
  */
 export function formatLocalizedAbsolute(
   iso: string | null | undefined,
-  locale: Locale = "en"
+  locale: Locale = "en",
+  timeLabels?: TimeLabels
 ): string | null {
   if (!iso) return null;
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return dictionaries[locale].time.unknownTime;
+  if (Number.isNaN(date.getTime())) {
+    return resolveTimeLabels(locale, timeLabels).unknownTime;
+  }
   return getDateTimeFormatter(locale, "absolute-datetime").format(date);
 }
 
@@ -99,7 +124,8 @@ export function formatLocalizedAbsolute(
  */
 export function useLocalizedAbsoluteTime(
   iso: string | null | undefined,
-  locale: Locale = "en"
+  locale: Locale = "en",
+  timeLabels?: TimeLabels
 ): string | null {
   const [localized, setLocalized] = useState(false);
   useEffect(() => {
@@ -110,23 +136,26 @@ export function useLocalizedAbsoluteTime(
     if (!iso) return null;
     if (!localized) {
       const date = new Date(iso);
-      if (Number.isNaN(date.getTime())) return dictionaries[locale].time.unknownTime;
+      if (Number.isNaN(date.getTime())) {
+        return resolveTimeLabels(locale, timeLabels).unknownTime;
+      }
       return formatUtcAbsolute(iso);
     }
-    return formatLocalizedAbsolute(iso, locale);
-  }, [iso, localized, locale]);
+    return formatLocalizedAbsolute(iso, locale, timeLabels);
+  }, [iso, localized, locale, timeLabels]);
 }
 
 export function formatRelativeTime(
   iso: string | null,
   nowMs: number,
-  locale: Locale = "en"
+  locale: Locale = "en",
+  timeLabels?: TimeLabels
 ): string {
-  const dict = dictionaries[locale];
-  if (!iso) return dict.time.neverSynced;
+  const labels = resolveTimeLabels(locale, timeLabels);
+  if (!iso) return labels.neverSynced;
   const date = new Date(iso);
   const time = date.getTime();
-  if (Number.isNaN(time)) return dict.time.unknown;
+  if (Number.isNaN(time)) return labels.unknown;
   const diffSec = Math.floor((nowMs - time) / 1000);
   if (diffSec < 60) return getRelativeTimeFormatter(locale).format(0, "second");
   const diffMin = Math.floor(diffSec / 60);
@@ -143,6 +172,7 @@ const RELATIVE_TICK_MS = 30 * 1000;
 interface RelativeTimeContextValue {
   nowMs: number;
   locale: Locale;
+  timeLabels?: TimeLabels;
 }
 
 export const RelativeTimeContext = createContext<RelativeTimeContextValue | null>(null);
@@ -154,9 +184,11 @@ export const RelativeTimeContext = createContext<RelativeTimeContextValue | null
  */
 export function RelativeTimeProvider({
   locale = "en",
+  timeLabels,
   children,
 }: {
   locale?: Locale;
+  timeLabels?: TimeLabels;
   children: ReactNode;
 }) {
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -164,7 +196,10 @@ export function RelativeTimeProvider({
     const timer = window.setInterval(() => setNowMs(Date.now()), RELATIVE_TICK_MS);
     return () => window.clearInterval(timer);
   }, []);
-  const value = useMemo(() => ({ nowMs, locale }), [nowMs, locale]);
+  const value = useMemo(
+    () => ({ nowMs, locale, timeLabels }),
+    [nowMs, locale, timeLabels]
+  );
   return (
     <RelativeTimeContext.Provider value={value}>
       {children}
@@ -176,10 +211,12 @@ export function RelativeTime({
   iso,
   className,
   locale,
+  timeLabels,
 }: {
   iso: string | null;
   className?: string;
   locale?: Locale;
+  timeLabels?: TimeLabels;
 }) {
   const shared = useContext(RelativeTimeContext);
   const [ownNowMs, setOwnNowMs] = useState<number>(() => Date.now());
@@ -190,10 +227,19 @@ export function RelativeTime({
     return () => window.clearInterval(timer);
   }, [hasProvider]);
   const resolvedLocale = locale ?? shared?.locale ?? "en";
+  const resolvedTimeLabels =
+    timeLabels ??
+    (locale === undefined || locale === shared?.locale
+      ? shared?.timeLabels
+      : undefined);
   const nowMs = shared?.nowMs ?? ownNowMs;
-  const absolute = useLocalizedAbsoluteTime(iso, resolvedLocale);
+  const absolute = useLocalizedAbsoluteTime(iso, resolvedLocale, resolvedTimeLabels);
   if (!iso) {
-    return <span className={className}>{dictionaries[resolvedLocale].time.neverSynced}</span>;
+    return (
+      <span className={className}>
+        {resolveTimeLabels(resolvedLocale, resolvedTimeLabels).neverSynced}
+      </span>
+    );
   }
   return (
     <time
@@ -202,7 +248,7 @@ export function RelativeTime({
       suppressHydrationWarning
       className={className}
     >
-      {formatRelativeTime(iso, nowMs, resolvedLocale)}
+      {formatRelativeTime(iso, nowMs, resolvedLocale, resolvedTimeLabels)}
     </time>
   );
 }

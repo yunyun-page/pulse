@@ -1,4 +1,3 @@
-import { UpdateFeedClient } from "./UpdateFeedClient";
 import { APP_BUILD_ID } from "@/lib/build-info";
 import {
   computeQueryEtag,
@@ -105,16 +104,20 @@ export async function FeedPageShell({
     hub ? collection : [buildWebsiteJsonLd(), collection]
   );
 
+  const FeedClient =
+    locale === "ko"
+      ? (await import("./UpdateFeedClientKo")).UpdateFeedClientKo
+      : (await import("./UpdateFeedClientEn")).UpdateFeedClientEn;
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
-      <UpdateFeedClient
+      <FeedClient
         key={clientKey}
         domain={domain}
-        locale={locale}
         initialVendor={hub?.vendor}
         initialUpdates={clientUpdates}
         initialTotal={initialTotal}
