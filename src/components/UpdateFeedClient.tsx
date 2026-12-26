@@ -39,7 +39,6 @@ const SourcesModal = dynamic(
 );
 import type { Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
-import { localizeItem } from "@/lib/localize";
 import { parseStringArray } from "@/lib/persistentState";
 import {
   THEME_COLOR_DARK,
@@ -571,10 +570,6 @@ export function UpdateFeedClient({
     activeTrack === "official" ? officialVendors : rumorVendors;
 
   const dict = getDictionary(locale);
-  const localizedVisibleUpdates = useMemo(
-    () => items.map((item) => localizeItem(item, locale)),
-    [items, locale]
-  );
 
   useEffect(() => {
     if (!hasMore || isLoadingMore || isLoadingPage || loadMoreError) {
@@ -796,7 +791,7 @@ export function UpdateFeedClient({
                   isLoadingPage && "opacity-60"
                 )}
               >
-                {localizedVisibleUpdates.map((item) =>
+                {items.map((item) =>
                   item.track === "rumor" && item.rumor ? (
                     <RumorCard
                       key={item.id}

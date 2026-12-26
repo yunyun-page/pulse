@@ -130,7 +130,7 @@ export interface UpdateItem {
 
 export type ClientUpdateItem = Omit<
   UpdateItem,
-  "collectedAt" | "sourceId" | "domain" | "evaluatedBy"
+  "collectedAt" | "sourceId" | "domain" | "evaluatedBy" | "translations"
 >;
 
 export interface SourceSnapshot {

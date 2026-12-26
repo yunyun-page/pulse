@@ -5,9 +5,13 @@ import type {
   Importance,
   RumorType,
   Track,
+  UpdateItem,
 } from "./types";
 
-type FilterableUpdateItem = ClientUpdateItem & { sourceId?: string };
+type FilterableUpdateItem = ClientUpdateItem & {
+  sourceId?: string;
+  translations?: UpdateItem["translations"];
+};
 
 /**
  * Single source of truth for feed filtering.
@@ -74,7 +78,7 @@ export function isImportanceFilter(value: string): value is ImportanceFilter {
  * Build the lowercase haystack used by the search box. Kept in one place so the
  * API and the client return identical results for the same query.
  */
-export function buildSearchHaystack(item: ClientUpdateItem): string {
+export function buildSearchHaystack(item: FilterableUpdateItem): string {
   const ko = item.translations?.ko;
   return [
     item.title,
@@ -101,7 +105,7 @@ export function buildSearchHaystack(item: ClientUpdateItem): string {
     .toLowerCase();
 }
 
-export function matchesSearchQuery(item: ClientUpdateItem, query: string): boolean {
+export function matchesSearchQuery(item: FilterableUpdateItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return buildSearchHaystack(item).includes(q);

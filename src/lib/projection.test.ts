@@ -124,13 +124,41 @@ describe("projectClientUpdate", () => {
     assert.deepEqual(multi.corroboratingSources, sources);
   });
 
-  test("keeps usable translations.ko fields for ko locale and drops unusable ones", () => {
+  test("localizes top-level and rumor fields for ko locale and omits translations", () => {
+    const raw = makeItem();
+    const projected = projectClientUpdate(raw, "ko");
+    const record = projected as Record<string, unknown>;
+
+    assert.equal("translations" in record, false);
+    assert.equal(projected.title, "OpenAI 루머 제목");
+    assert.equal(projected.headline, "OpenAI 루머 헤드라인");
+    assert.deepEqual(projected.summary, ["첫 번째 요약"]);
+    assert.equal(projected.devImpact, "API 가격 변동 가능");
+    assert.equal(projected.rumor?.claim, "차세대 모델 출시 임박");
+    assert.equal(projected.rumor?.impact, "지연 시간 감소 예상");
+    assert.equal(projected.rumor?.evidenceSummary, "복수 매체 보도");
+    assert.equal(projected.rumor?.caveat, "일정 변경 가능");
+
+    // Non-text fields and nested rumor metadata are preserved.
+    assert.equal(projected.id, raw.id);
+    assert.equal(projected.vendor, raw.vendor);
+    assert.equal(projected.rumor?.credibility, raw.rumor?.credibility);
+    assert.equal(projected.rumor?.evaluatedBy, "gemini");
+
+    // Source UpdateItem is not mutated.
+    assert.equal(raw.title, "OpenAI rumor title");
+    assert.equal(raw.headline, "OpenAI rumor headline");
+    assert.equal(raw.rumor?.claim, "New flagship model coming soon");
+    assert.ok(raw.translations?.ko);
+  });
+
+  test("falls back per field to English for missing or blank ko translations and omits translations", () => {
     const raw = makeItem({
       translations: {
         ko: {
           title: "   ",
-          headline: "한국어 헤드라인",
-          summary: ["한국어 요약", "", "  "],
+          headline: "  한국어 헤드라인  ",
+          summary: ["  한국어 요약  ", "", "  "],
           claim: "한국어 주장",
           caveat: "",
         },
@@ -138,34 +166,55 @@ describe("projectClientUpdate", () => {
     });
 
     const projected = projectClientUpdate(raw, "ko");
-    assert.deepEqual(projected.translations, {
-      ko: {
-        headline: "한국어 헤드라인",
-        summary: ["한국어 요약"],
-        claim: "한국어 주장",
-      },
-    });
+    assert.equal("translations" in (projected as Record<string, unknown>), false);
+    assert.equal(projected.title, raw.title);
+    assert.equal(projected.headline, "한국어 헤드라인");
+    assert.deepEqual(projected.summary, ["한국어 요약"]);
+    assert.equal(projected.devImpact, raw.devImpact);
+    assert.equal(projected.rumor?.claim, "한국어 주장");
+    assert.equal(projected.rumor?.impact, raw.rumor?.impact);
+    assert.equal(projected.rumor?.evidenceSummary, raw.rumor?.evidenceSummary);
+    assert.equal(projected.rumor?.caveat, raw.rumor?.caveat);
   });
 
-  test("omits translations for ko locale when no usable Korean fields exist", () => {
-    const blank = projectClientUpdate(
-      makeItem({
-        translations: {
-          ko: {
-            title: "  ",
-            headline: "",
-            summary: ["", "   "],
-          },
+  test("preserves English fields and omits translations for ko when no usable Korean fields exist", () => {
+    const rawBlank = makeItem({
+      translations: {
+        ko: {
+          title: "  ",
+          headline: "",
+          summary: ["", "   "],
         },
-      }),
-      "ko"
-    );
+      },
+    });
+    const blank = projectClientUpdate(rawBlank, "ko");
     assert.equal("translations" in (blank as Record<string, unknown>), false);
+    assert.equal(blank.title, rawBlank.title);
+    assert.equal(blank.headline, rawBlank.headline);
+    assert.deepEqual(blank.summary, rawBlank.summary);
 
-    const missing = projectClientUpdate(
-      makeItem({ translations: undefined }),
-      "ko"
-    );
+    const rawMissing = makeItem({ translations: undefined });
+    const missing = projectClientUpdate(rawMissing, "ko");
     assert.equal("translations" in (missing as Record<string, unknown>), false);
+    assert.equal(missing.title, rawMissing.title);
+    assert.equal(missing.headline, rawMissing.headline);
+    assert.deepEqual(missing.summary, rawMissing.summary);
+  });
+
+  test("does not create a rumor object on official items when ko rumor fields exist", () => {
+    const official = makeItem({
+      track: "official",
+      rumor: undefined,
+      translations: {
+        ko: {
+          headline: "공식 한국어 헤드라인",
+          claim: "무시되어야 하는 루머 주장",
+        },
+      },
+    });
+    const projected = projectClientUpdate(official, "ko");
+    assert.equal("translations" in (projected as Record<string, unknown>), false);
+    assert.equal(projected.headline, "공식 한국어 헤드라인");
+    assert.equal(projected.rumor, undefined);
   });
 });
