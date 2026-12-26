@@ -1601,7 +1601,7 @@ test("collectFromSource rejects 12 MiB plain and ~12 KiB gzipped RSS payloads wh
   );
 
   const toDecompressedStream = (compressed: Buffer) => {
-    const compressedStream = new ReadableStream<Uint8Array>({
+    const compressedStream = new ReadableStream<BufferSource>({
       start(controller) {
         controller.enqueue(new Uint8Array(compressed));
         controller.close();
