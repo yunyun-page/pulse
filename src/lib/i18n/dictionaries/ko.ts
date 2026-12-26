@@ -147,6 +147,14 @@ export const ko: Dictionary = {
     resultsCount: (count) => `${count}개의 업데이트가 필터와 일치합니다.`,
     searchResultsCount: (count, query) =>
       `“${query}”에 대한 업데이트 ${count}개를 찾았습니다.`,
+    loadingMore: "업데이트를 더 불러오는 중…",
+    loadedMore: (added, shown, total) =>
+      `업데이트 ${added}개를 추가로 불러왔습니다. 전체 ${total}개 중 ${shown}개 표시 중.`,
+    loadedMoreAll: (added, total) =>
+      `업데이트 ${added}개를 추가로 불러왔습니다. 전체 ${total}개의 업데이트를 모두 불러왔습니다.`,
+    allLoaded: (total) => `전체 ${total}개의 업데이트를 모두 불러왔습니다.`,
+    loadMoreError: "업데이트를 더 불러오지 못했습니다. 다시 시도해 주세요.",
+    feedLoadError: "업데이트를 불러오지 못했습니다. 다시 시도해 주세요.",
     refreshRecovered: "피드 연결이 복구되었습니다. 업데이트가 최신 상태입니다.",
     autoRefreshPaused: "자동 피드 새로고침이 일시정지되었습니다.",
     autoRefreshResumed: "자동 피드 새로고침이 재개되었습니다.",

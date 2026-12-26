@@ -44,6 +44,37 @@ export function formatFeedResultsAnnouncement({
   return dict.status.resultsCount(filteredCount);
 }
 
+export interface LoadMoreAnnouncementInput {
+  addedCount: number;
+  visibleCount: number;
+  totalCount: number;
+  hasMore: boolean;
+  dict: Dictionary;
+}
+
+/**
+ * Formats a localized screen-reader status announcement after Load more
+ * pagination completes.
+ */
+export function formatLoadMoreAnnouncement({
+  addedCount,
+  visibleCount,
+  totalCount,
+  hasMore,
+  dict,
+}: LoadMoreAnnouncementInput): string {
+  if (!hasMore) {
+    if (addedCount > 0) {
+      return dict.status.loadedMoreAll(addedCount, totalCount);
+    }
+    return dict.status.allLoaded(totalCount);
+  }
+  if (addedCount > 0) {
+    return dict.status.loadedMore(addedCount, visibleCount, totalCount);
+  }
+  return "";
+}
+
 export interface PollStatusAnnouncementResult {
   nextHadPollError: boolean;
   announcement: {

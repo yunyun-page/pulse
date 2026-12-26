@@ -174,7 +174,11 @@ export const RumorCard = memo(function RumorCard({
   const safeItemUrl = sanitizeHttpUrl(item.url);
 
   return (
-    <article className={cn(CARD_CLASS, "border-l-[3px] border-l-signal")}>
+    <article
+      data-update-id={item.id}
+      tabIndex={-1}
+      className={cn(CARD_CLASS, "border-l-[3px] border-l-signal")}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={cred.tone} className="font-mono">
@@ -345,7 +349,11 @@ export const OfficialCard = memo(function OfficialCard({
   const safeItemUrl = sanitizeHttpUrl(item.url);
 
   return (
-    <article className={cn(CARD_CLASS, "border-l-[3px] border-l-accent")}>
+    <article
+      data-update-id={item.id}
+      tabIndex={-1}
+      className={cn(CARD_CLASS, "border-l-[3px] border-l-accent")}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={IMPORTANCE_TONE[item.importance]}>

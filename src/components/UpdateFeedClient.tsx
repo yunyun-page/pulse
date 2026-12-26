@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { AlertCircle } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -26,10 +27,11 @@ import { VendorBreadcrumb } from "./VendorBreadcrumb";
 import { RumorExplainer } from "./RumorExplainer";
 import { FeedEmptyState } from "./FeedEmptyState";
 import { FeedFooter } from "./FeedFooter";
-import { Button, LiveStatusRegion, cn } from "./ui";
+import { Button, LiveStatusRegion, TONE_CLASS, cn } from "./ui";
 import {
   formatAutoRefreshStatusAnnouncement,
   formatFeedResultsAnnouncement,
+  formatLoadMoreAnnouncement,
   resolvePollStatusAnnouncement,
   resolveUpdateBannerAnnouncement,
 } from "@/lib/liveStatus";
@@ -99,11 +101,19 @@ const UPDATE_BANNER_DISMISS_FOCUS_TARGETS = ["#main-content"] as const;
 function mergeUniqueUpdates(
   existing: readonly ClientUpdateItem[],
   incoming: readonly ClientUpdateItem[]
-): ClientUpdateItem[] {
+): { merged: ClientUpdateItem[]; appended: ClientUpdateItem[] } {
   const seen = new Set(existing.map((item) => item.id));
   const appended = incoming.filter((item) => !seen.has(item.id));
-  return appended.length > 0 ? [...existing, ...appended] : [...existing];
+  return {
+    merged: appended.length > 0 ? [...existing, ...appended] : [...existing],
+    appended,
+  };
 }
+
+type PendingFocusTarget =
+  | { type: "item"; id: string }
+  | { type: "end" }
+  | null;
 
 export function UpdateFeedClient({
   domain = "ai",
@@ -199,7 +209,10 @@ export function UpdateFeedClient({
   const [rumorVendors, setRumorVendors] = useState<string[]>(initialRumorVendors);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [pageError, setPageError] = useState(false);
+  const [pageRetryCount, setPageRetryCount] = useState(0);
   const [loadMoreError, setLoadMoreError] = useState(false);
+  const [pendingFocus, setPendingFocus] = useState<PendingFocusTarget>(null);
 
   const cacheRef = useRef<Map<string, CachedFeedPage>>(new Map());
   const cacheSeededRef = useRef(false);
@@ -247,9 +260,13 @@ export function UpdateFeedClient({
   const [assertiveStatusMessage, setAssertiveStatusMessage] = useState("");
   const politeMessageRef = useRef("");
   const politeRafRef = useRef<number | null>(null);
+  const assertiveMessageRef = useRef("");
+  const assertiveRafRef = useRef<number | null>(null);
   const hadPollErrorRef = useRef(false);
   const announcedBuildIdRef = useRef<string | null>(null);
   const initialQueryKeyRef = useRef(initialQueryKey);
+  const hasUserChangedQueryRef = useRef(false);
+  const prevPageQueryKeyRef = useRef(initialQueryKey);
   const announceStateRef = useRef<{
     activeTrack: Track;
     activeTrackTotal: number;
@@ -282,33 +299,69 @@ export function UpdateFeedClient({
     setPoliteStatusMessage(nextMessage);
   }, []);
 
+  const announceAssertive = useCallback((nextMessage: string) => {
+    if (assertiveRafRef.current !== null) {
+      window.cancelAnimationFrame(assertiveRafRef.current);
+      assertiveRafRef.current = null;
+    }
+    if (!nextMessage) {
+      assertiveMessageRef.current = "";
+      setAssertiveStatusMessage("");
+      return;
+    }
+    if (assertiveMessageRef.current === nextMessage) {
+      // Briefly clear and re-apply on the next frame so assistive technologies
+      // re-announce repeated error states after a retry fails.
+      setAssertiveStatusMessage("");
+      assertiveRafRef.current = window.requestAnimationFrame(() => {
+        assertiveRafRef.current = null;
+        assertiveMessageRef.current = nextMessage;
+        setAssertiveStatusMessage(nextMessage);
+      });
+      return;
+    }
+    assertiveMessageRef.current = nextMessage;
+    setAssertiveStatusMessage(nextMessage);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (politeRafRef.current !== null) {
         window.cancelAnimationFrame(politeRafRef.current);
+      }
+      if (assertiveRafRef.current !== null) {
+        window.cancelAnimationFrame(assertiveRafRef.current);
       }
     };
   }, []);
 
   /**
    * Announce server-confirmed result counts after a user-initiated filter or
-   * search change loads (never for the SSR initial payload).
+   * search change loads (never for the SSR initial hydration).
    */
-  function queueResultsAnnouncement(queryKey: string, nextTotal: number) {
-    if (queryKey === initialQueryKeyRef.current) return;
-    if (queryKey !== activeQueryKeyRef.current) return;
-    const state = announceStateRef.current;
-    if (!state) return;
-    announcePolite(
-      formatFeedResultsAnnouncement({
-        filteredCount: nextTotal,
-        activeTrack: state.activeTrack,
-        activeTrackTotal: state.activeTrackTotal,
-        searchQuery: state.searchQuery,
-        dict: state.dict,
-      })
-    );
-  }
+  const queueResultsAnnouncement = useCallback(
+    (queryKey: string, nextTotal: number) => {
+      if (
+        !hasUserChangedQueryRef.current &&
+        queryKey === initialQueryKeyRef.current
+      ) {
+        return;
+      }
+      if (queryKey !== activeQueryKeyRef.current) return;
+      const state = announceStateRef.current;
+      if (!state) return;
+      announcePolite(
+        formatFeedResultsAnnouncement({
+          filteredCount: nextTotal,
+          activeTrack: state.activeTrack,
+          activeTrackTotal: state.activeTrackTotal,
+          searchQuery: state.searchQuery,
+          dict: state.dict,
+        })
+      );
+    },
+    [announcePolite]
+  );
 
   const [autoRefreshPaused, setAutoRefreshPaused] = useState(false);
 
@@ -342,7 +395,8 @@ export function UpdateFeedClient({
       chromeRef: topChromeRef,
     });
 
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const feedListRef = useRef<HTMLDivElement | null>(null);
+  const endOfFeedRef = useRef<HTMLParagraphElement | null>(null);
 
   useEffect(() => {
     const el = topChromeRef.current;
@@ -463,19 +517,34 @@ export function UpdateFeedClient({
   }, [theme]);
 
   useEffect(() => {
+    const isQueryChange = prevPageQueryKeyRef.current !== activeQueryKey;
+    prevPageQueryKeyRef.current = activeQueryKey;
+    if (activeQueryKey !== initialQueryKeyRef.current) {
+      hasUserChangedQueryRef.current = true;
+    }
+
     fetchControllerRef.current?.abort();
     fetchControllerRef.current = null;
     setIsLoadingMore(false);
     setLoadMoreError(false);
+    setPendingFocus(null);
 
     const cached = cacheRef.current.get(activeQueryKey);
     if (cached) {
+      setPageError(false);
+      if (!hadPollErrorRef.current) {
+        announceAssertive("");
+      }
       setItems(cached.updates);
       setTotal(cached.total);
       setHasMore(cached.hasMore);
       setIsLoadingPage(false);
       queueResultsAnnouncement(activeQueryKey, cached.total);
       return undefined;
+    }
+
+    if (isQueryChange) {
+      setPageError(false);
     }
 
     const controller = new AbortController();
@@ -527,6 +596,10 @@ export function UpdateFeedClient({
         });
 
         if (activeQueryKeyRef.current === requestQueryKey) {
+          setPageError(false);
+          if (!hadPollErrorRef.current) {
+            announceAssertive("");
+          }
           setItems(nextUpdates);
           setTotal(nextTotal);
           setHasMore(nextHasMore);
@@ -536,6 +609,11 @@ export function UpdateFeedClient({
       } catch {
         if (!controller.signal.aborted && activeQueryKeyRef.current === requestQueryKey) {
           setIsLoadingPage(false);
+          setPageError(true);
+          const errorMessage = announceStateRef.current?.dict.status.feedLoadError;
+          if (errorMessage) {
+            announceAssertive(errorMessage);
+          }
         }
       } finally {
         if (fetchControllerRef.current === controller) {
@@ -547,7 +625,13 @@ export function UpdateFeedClient({
     return () => {
       controller.abort();
     };
-  }, [activeQueryKey, recordResponseMetadata]);
+  }, [
+    activeQueryKey,
+    pageRetryCount,
+    recordResponseMetadata,
+    announceAssertive,
+    queueResultsAnnouncement,
+  ]);
 
   const loadNextPage = useCallback(async () => {
     if (!hasMore || isLoadingMore || isLoadingPage) return;
@@ -557,6 +641,9 @@ export function UpdateFeedClient({
     fetchControllerRef.current = controller;
     setIsLoadingMore(true);
     setLoadMoreError(false);
+    if (!hadPollErrorRef.current) {
+      announceAssertive("");
+    }
 
     try {
       const res = await fetch(
@@ -585,7 +672,7 @@ export function UpdateFeedClient({
 
       if (activeQueryKeyRef.current !== requestQueryKey) return;
 
-      const merged = mergeUniqueUpdates(items, data.updates);
+      const { merged, appended } = mergeUniqueUpdates(items, data.updates);
       const nextTotal = data.total ?? merged.length;
       const nextHasMore = data.hasMore ?? merged.length < nextTotal;
       cacheRef.current.set(requestQueryKey, {
@@ -597,17 +684,49 @@ export function UpdateFeedClient({
       setTotal(nextTotal);
       setHasMore(nextHasMore);
       setIsLoadingMore(false);
+
+      if (appended.length > 0) {
+        setPendingFocus({ type: "item", id: appended[0].id });
+      } else if (!nextHasMore) {
+        setPendingFocus({ type: "end" });
+      }
+
+      const state = announceStateRef.current;
+      if (state) {
+        const message = formatLoadMoreAnnouncement({
+          addedCount: appended.length,
+          visibleCount: merged.length,
+          totalCount: nextTotal,
+          hasMore: nextHasMore,
+          dict: state.dict,
+        });
+        if (message) {
+          announcePolite(message);
+        }
+      }
     } catch {
       if (!controller.signal.aborted && activeQueryKeyRef.current === requestQueryKey) {
         setLoadMoreError(true);
         setIsLoadingMore(false);
+        const errorMessage = announceStateRef.current?.dict.status.loadMoreError;
+        if (errorMessage) {
+          announceAssertive(errorMessage);
+        }
       }
     } finally {
       if (fetchControllerRef.current === controller) {
         fetchControllerRef.current = null;
       }
     }
-  }, [hasMore, isLoadingMore, isLoadingPage, items, recordResponseMetadata]);
+  }, [
+    hasMore,
+    isLoadingMore,
+    isLoadingPage,
+    items,
+    recordResponseMetadata,
+    announcePolite,
+    announceAssertive,
+  ]);
 
   const handleSelectTheme = (next: ThemePreference) => {
     setTheme(next);
@@ -670,24 +789,27 @@ export function UpdateFeedClient({
   }, [refreshFromServer]);
 
   useEffect(() => {
-    if (!hasMore || isLoadingMore || isLoadingPage || loadMoreError) {
-      return undefined;
-    }
-    const node = loadMoreRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") return undefined;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          void loadNextPage();
+    if (!pendingFocus) return;
+    if (pendingFocus.type === "item") {
+      const container = feedListRef.current;
+      if (!container) return;
+      const cards = container.querySelectorAll<HTMLElement>(
+        "article[data-update-id]"
+      );
+      for (const card of cards) {
+        if (card.getAttribute("data-update-id") === pendingFocus.id) {
+          card.focus();
+          setPendingFocus(null);
+          return;
         }
-      },
-      { rootMargin: "320px 0px" }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [hasMore, isLoadingMore, isLoadingPage, loadMoreError, loadNextPage]);
+      }
+      return;
+    }
+    if (pendingFocus.type === "end" && endOfFeedRef.current) {
+      endOfFeedRef.current.focus();
+      setPendingFocus(null);
+    }
+  }, [pendingFocus, items, hasMore]);
 
   const resetActiveFilters = resetFilters;
 
@@ -714,16 +836,16 @@ export function UpdateFeedClient({
     hadPollErrorRef.current = nextHadPollError;
 
     if (clearAssertive) {
-      setAssertiveStatusMessage("");
+      announceAssertive("");
     }
     if (!announcement) return;
 
     if (announcement.politeness === "assertive") {
-      setAssertiveStatusMessage(announcement.message);
+      announceAssertive(announcement.message);
     } else {
       announcePolite(announcement.message);
     }
-  }, [pollStatus, dict, announcePolite]);
+  }, [pollStatus, dict, announcePolite, announceAssertive]);
 
   useEffect(() => {
     const { nextAnnouncedBuildId, announcement } =
@@ -869,6 +991,33 @@ export function UpdateFeedClient({
               />
             )}
 
+            {pageError && (
+              <div
+                data-testid="feed-page-error"
+                className={cn(
+                  "mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs font-medium",
+                  TONE_CLASS.negative
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>{dict.status.feedLoadError}</span>
+                </div>
+                <Button
+                  variant="secondary"
+                  density="compact"
+                  aria-disabled={isLoadingPage || undefined}
+                  aria-busy={isLoadingPage || undefined}
+                  onClick={() => {
+                    if (isLoadingPage) return;
+                    setPageRetryCount((count) => count + 1);
+                  }}
+                >
+                  {dict.errorPage.tryAgain}
+                </Button>
+              </div>
+            )}
+
             {items.length === 0 && !isLoadingPage ? (
               <FeedEmptyState
                 activeTrack={activeTrack}
@@ -884,6 +1033,8 @@ export function UpdateFeedClient({
               />
             ) : (
               <div
+                ref={feedListRef}
+                aria-busy={isLoadingPage || isLoadingMore ? "true" : undefined}
                 className={cn(
                   "flex flex-col gap-3.5 transition-opacity duration-150",
                   isLoadingPage && "opacity-60"
@@ -902,18 +1053,56 @@ export function UpdateFeedClient({
                   )
                 )}
 
-                {hasMore && (
+                {loadMoreError && (
                   <div
-                    ref={loadMoreRef}
-                    key={`${activeTrack}-${items.length}-${total}`}
-                    className="flex justify-center pt-2"
+                    data-testid="feed-load-more-error"
+                    className={cn(
+                      "flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs font-medium",
+                      TONE_CLASS.negative
+                    )}
                   >
+                    <div className="flex items-center gap-2">
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0"
+                      />
+                      <span>{dict.status.loadMoreError}</span>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      density="compact"
+                      aria-disabled={isLoadingMore || undefined}
+                      aria-busy={isLoadingMore || undefined}
+                      onClick={() => {
+                        if (isLoadingMore) return;
+                        feedListRef.current
+                          ?.querySelector<HTMLButtonElement>(
+                            '[data-testid="feed-load-more-button"]'
+                          )
+                          ?.focus();
+                        void loadNextPage();
+                      }}
+                    >
+                      {dict.errorPage.tryAgain}
+                    </Button>
+                  </div>
+                )}
+
+                {hasMore && (
+                  <div className="flex justify-center pt-2">
                     <Button
                       variant="primary"
-                      disabled={isLoadingMore}
-                      onClick={() => void loadNextPage()}
+                      data-testid="feed-load-more-button"
+                      aria-disabled={isLoadingMore || undefined}
+                      aria-busy={isLoadingMore || undefined}
+                      onClick={() => {
+                        if (isLoadingMore) return;
+                        void loadNextPage();
+                      }}
                     >
-                      <span>{dict.loadMore}</span>
+                      <span>
+                        {isLoadingMore ? dict.status.loadingMore : dict.loadMore}
+                      </span>
                       <span
                         translate="no"
                         className="font-mono tabular-nums"
@@ -922,6 +1111,17 @@ export function UpdateFeedClient({
                       </span>
                     </Button>
                   </div>
+                )}
+
+                {!hasMore && items.length > 0 && !isLoadingPage && (
+                  <p
+                    ref={endOfFeedRef}
+                    tabIndex={-1}
+                    data-testid="feed-end-summary"
+                    className="pt-2 text-center text-xs text-ink-subtle"
+                  >
+                    {dict.status.allLoaded(total)}
+                  </p>
                 )}
               </div>
             )}

@@ -150,6 +150,23 @@ export const en = {
       count === 1
         ? `1 update found for “${query}”.`
         : `${count} updates found for “${query}”.`,
+    loadingMore: "Loading more updates…",
+    loadedMore: (added: number, shown: number, total: number) =>
+      added === 1
+        ? `Loaded 1 more update. Showing ${shown} of ${total}.`
+        : `Loaded ${added} more updates. Showing ${shown} of ${total}.`,
+    loadedMoreAll: (added: number, total: number) =>
+      added === 1
+        ? total === 1
+          ? "Loaded 1 more update. All updates loaded (1 update)."
+          : `Loaded 1 more update. All ${total} updates loaded.`
+        : `Loaded ${added} more updates. All ${total} updates loaded.`,
+    allLoaded: (total: number) =>
+      total === 1
+        ? "All updates loaded (1 update)."
+        : `All ${total} updates loaded.`,
+    loadMoreError: "Failed to load more updates. Please try again.",
+    feedLoadError: "Failed to load updates. Please try again.",
     refreshRecovered: "Feed connection restored. Updates are up to date.",
     autoRefreshPaused: "Automatic feed refresh paused.",
     autoRefreshResumed: "Automatic feed refresh resumed.",

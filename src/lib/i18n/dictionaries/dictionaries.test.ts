@@ -57,3 +57,38 @@ describe("i18n dictionaries auto-refresh pause and manual refresh strings", () =
     assert.ok(ko.header.resumeAutoRefresh.includes(ko.header.resume));
   });
 });
+
+describe("i18n dictionaries pagination and error status strings", () => {
+  test("provides English pagination and error strings with no Hangul characters", () => {
+    const samples = [
+      en.status.loadingMore,
+      en.status.loadedMore(1, 21, 40),
+      en.status.loadedMore(20, 40, 120),
+      en.status.loadedMoreAll(1, 1),
+      en.status.loadedMoreAll(1, 21),
+      en.status.loadedMoreAll(5, 25),
+      en.status.allLoaded(1),
+      en.status.allLoaded(25),
+      en.status.loadMoreError,
+      en.status.feedLoadError,
+      en.errorPage.tryAgain,
+    ];
+    for (const value of samples) {
+      assert.ok(value.trim().length > 0);
+      assert.equal(/[\uAC00-\uD7A3]/.test(value), false);
+    }
+  });
+
+  test("provides Korean pagination and error strings with localized copy", () => {
+    assert.ok(ko.status.loadingMore.trim().length > 0);
+    assert.match(ko.status.loadedMore(20, 40, 120), /20/);
+    assert.match(ko.status.loadedMore(20, 40, 120), /40/);
+    assert.match(ko.status.loadedMore(20, 40, 120), /120/);
+    assert.match(ko.status.loadedMoreAll(5, 25), /5/);
+    assert.match(ko.status.loadedMoreAll(5, 25), /25/);
+    assert.match(ko.status.allLoaded(25), /25/);
+    assert.ok(ko.status.loadMoreError.trim().length > 0);
+    assert.ok(ko.status.feedLoadError.trim().length > 0);
+    assert.equal(ko.errorPage.tryAgain, "다시 시도");
+  });
+});
