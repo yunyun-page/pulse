@@ -9,7 +9,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { buildVendorHubs } from "@/lib/vendors";
 import {
   buildFeedQueryKey,
   DEFAULT_PAGE_SIZE,
@@ -56,8 +55,6 @@ import { useScrollDirectionReveal } from "@/hooks/useScrollDirectionReveal";
 import type {
   ClientUpdateItem,
   Domain,
-  SourceConfig,
-  SyncSourceReport,
   Track,
 } from "@/lib/types";
 
@@ -72,8 +69,9 @@ interface UpdateFeedClientProps {
   initialRumorVendors: string[];
   initialFilters?: FeedFilterState;
   initialLastSyncedAt: string | null;
-  initialSyncLogs: SyncSourceReport[];
-  sources: SourceConfig[];
+  sourcesCount: number;
+  rumorSourceCount: number;
+  officialVendors: string[];
   evaluator: EvaluatorInfo;
   initialBuildId: string;
   initialEtag?: string;
@@ -110,16 +108,13 @@ export function UpdateFeedClient({
   initialRumorVendors,
   initialFilters,
   initialLastSyncedAt,
-  initialSyncLogs,
-  sources,
+  sourcesCount,
+  rumorSourceCount,
+  officialVendors,
   evaluator: initialEvaluator,
   initialBuildId,
   initialEtag,
 }: UpdateFeedClientProps) {
-  const vendorHubs = useMemo(
-    () => buildVendorHubs(sources, domain),
-    [sources, domain]
-  );
   const subscriptionsKey =
     domain === "hardware" ? SUBSCRIPTIONS_KEY_HARDWARE : SUBSCRIPTIONS_KEY_AI;
   const defaultPinned = useMemo(
@@ -307,7 +302,6 @@ export function UpdateFeedClient({
 
   const {
     lastSyncedAt,
-    syncLogs,
     evaluator,
     availableBuildId,
     pollStatus,
@@ -318,7 +312,6 @@ export function UpdateFeedClient({
     initialEtag,
     loadedCount: items.length,
     initialLastSyncedAt,
-    initialSyncLogs,
     initialEvaluator,
     initialBuildId,
     onPollData: handlePollData,
@@ -562,16 +555,14 @@ export function UpdateFeedClient({
     ? counts.officialTotalCount
     : counts.officialStableCount;
 
-  const officialVendors = useMemo(() => {
+  const filterOfficialVendors = useMemo(() => {
     // Vendor hub pages only carry that vendor's items, so only offer it as a chip.
     if (initialVendor) return [initialVendor];
-    return Array.from(
-      new Set(sources.filter((s) => s.track === "official").map((s) => s.vendor))
-    );
-  }, [sources, initialVendor]);
+    return officialVendors;
+  }, [officialVendors, initialVendor]);
 
   const activeVendors =
-    activeTrack === "official" ? officialVendors : rumorVendors;
+    activeTrack === "official" ? filterOfficialVendors : rumorVendors;
 
   const dict = getDictionary(locale);
 
@@ -594,25 +585,6 @@ export function UpdateFeedClient({
     observer.observe(node);
     return () => observer.disconnect();
   }, [hasMore, isLoadingMore, isLoadingPage, loadMoreError, loadNextPage]);
-
-  const logBySourceId = useMemo(
-    () => new Map(syncLogs.map((l) => [l.sourceId, l])),
-    [syncLogs]
-  );
-
-  const okSourceCount = useMemo(
-    () => syncLogs.filter((l) => l.status === "ok").length,
-    [syncLogs]
-  );
-
-  const officialSources = useMemo(
-    () => sources.filter((s) => s.track === "official"),
-    [sources]
-  );
-  const rumorSources = useMemo(
-    () => sources.filter((s) => s.track === "rumor"),
-    [sources]
-  );
 
   const resetActiveFilters = resetFilters;
 
@@ -709,7 +681,7 @@ export function UpdateFeedClient({
             locale={locale}
             dict={dict}
             initialVendor={initialVendor}
-            sourcesCount={sources.length}
+            sourcesCount={sourcesCount}
             sourcesOpen={sourcesOpen}
             theme={theme}
             onOpenSources={() => setSourcesOpen(true)}
@@ -770,7 +742,7 @@ export function UpdateFeedClient({
             {activeTrack === "rumor" && (
               <RumorExplainer
                 domain={domain}
-                rumorSourceCount={rumorSources.length}
+                rumorSourceCount={rumorSourceCount}
                 evaluator={evaluator}
                 dict={dict}
               />
@@ -836,20 +808,17 @@ export function UpdateFeedClient({
 
         <FeedFooter
           domain={domain}
-          vendorHubs={vendorHubs}
+          officialVendors={officialVendors}
           locale={locale}
           dict={dict}
         />
 
         {sourcesOpen && (
           <SourcesModal
+            domain={domain}
+            lastSyncedAt={lastSyncedAt}
+            sourcesCount={sourcesCount}
             dict={dict}
-            sources={sources}
-            officialSources={officialSources}
-            rumorSources={rumorSources}
-            syncLogs={syncLogs}
-            okSourceCount={okSourceCount}
-            logBySourceId={logBySourceId}
             onClose={handleCloseSources}
           />
         )}

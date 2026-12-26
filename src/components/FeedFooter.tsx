@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
-import { getVendorHomepage, type VendorHubInfo } from "@/lib/vendors";
+import { getVendorHomepage, slugifyVendor } from "@/lib/vendors";
 import { SectionLabel, chipClasses, cn } from "./ui";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import type { Locale } from "@/lib/i18n/config";
@@ -8,12 +8,12 @@ import type { Domain } from "@/lib/types";
 
 export function FeedFooter({
   domain,
-  vendorHubs,
+  officialVendors,
   locale,
   dict,
 }: {
   domain: Domain;
-  vendorHubs: VendorHubInfo[];
+  officialVendors: string[];
   locale: Locale;
   dict: Dictionary;
 }) {
@@ -49,23 +49,23 @@ export function FeedFooter({
         </div>
 
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {vendorHubs.map((hub) => {
-            const homepage = getVendorHomepage(hub.vendor);
+          {officialVendors.map((vendor) => {
+            const homepage = getVendorHomepage(vendor);
             if (!homepage) return null;
             return (
               <a
-                key={hub.slug}
+                key={slugifyVendor(vendor)}
                 href={homepage}
                 target="_blank"
                 rel="noopener noreferrer"
                 translate="no"
-                title={dict.footer.homepageTitle(hub.vendor)}
+                title={dict.footer.homepageTitle(vendor)}
                 className={cn(
                   chipClasses(false),
                   "inline-flex items-center gap-1 whitespace-nowrap px-3 text-[11px]"
                 )}
               >
-                {hub.vendor}
+                {vendor}
                 <ExternalLink aria-hidden="true" className="h-3 w-3" />
               </a>
             );

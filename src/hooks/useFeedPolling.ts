@@ -14,7 +14,6 @@ import type {
   Domain,
   EvaluatorInfo,
   LocalizedFieldLangs,
-  SyncSourceReport,
 } from "@/lib/types";
 
 export type { EvaluatorInfo };
@@ -31,7 +30,6 @@ export interface UpdatesResponse {
   hasMore?: boolean;
   counts?: FeedCounts;
   rumorVendors?: string[];
-  syncLogs?: SyncSourceReport[];
   lastSyncedAt?: string | null;
   evaluator?: EvaluatorInfo;
   buildId?: string;
@@ -137,12 +135,6 @@ export function parseUpdatesResponse(raw: unknown): UpdatesResponse | null {
   if (Array.isArray(raw.rumorVendors)) {
     result.rumorVendors = stringArray(raw.rumorVendors);
   }
-  if (Array.isArray(raw.syncLogs)) {
-    result.syncLogs = raw.syncLogs.filter(
-      (log): log is SyncSourceReport =>
-        isRecord(log) && typeof log.sourceId === "string"
-    );
-  }
   if (typeof raw.lastSyncedAt === "string" || raw.lastSyncedAt === null) {
     result.lastSyncedAt = raw.lastSyncedAt;
   }
@@ -172,7 +164,6 @@ export interface UseFeedPollingArgs {
   /** Number of items currently loaded in the active slice (used to size the poll window). */
   loadedCount: number;
   initialLastSyncedAt: string | null;
-  initialSyncLogs: SyncSourceReport[];
   initialEvaluator: EvaluatorInfo;
   initialBuildId: string;
   /** Invoked when a poll returns updated data for the active slice. */
@@ -189,7 +180,6 @@ export interface RecordResponseMetaArgs {
 
 export interface UseFeedPollingResult {
   lastSyncedAt: string | null;
-  syncLogs: SyncSourceReport[];
   evaluator: EvaluatorInfo;
   availableBuildId: string | null;
   pollStatus: PollStatus;
@@ -264,7 +254,6 @@ export function useFeedPolling({
   initialEtag,
   loadedCount,
   initialLastSyncedAt,
-  initialSyncLogs,
   initialEvaluator,
   initialBuildId,
   onPollData,
@@ -272,7 +261,6 @@ export function useFeedPolling({
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(
     initialLastSyncedAt
   );
-  const [syncLogs, setSyncLogs] = useState<SyncSourceReport[]>(initialSyncLogs);
   const [evaluator, setEvaluator] = useState<EvaluatorInfo>(initialEvaluator);
   const [availableBuildId, setAvailableBuildId] = useState<string | null>(null);
   const [pollStatus, setPollStatus] = useState<PollStatus>("fresh");
@@ -364,7 +352,6 @@ export function useFeedPolling({
       ) {
         lastSyncedAtRef.current = data.lastSyncedAt;
         setLastSyncedAt(data.lastSyncedAt);
-        if (Array.isArray(data.syncLogs)) setSyncLogs(data.syncLogs);
         if (data.evaluator) setEvaluator(data.evaluator);
       }
     },
@@ -442,7 +429,6 @@ export function useFeedPolling({
         data.lastSyncedAt === lastSyncedAtRef.current &&
         !buildChanged;
       if (!unchanged && mountedRef.current) {
-        if (Array.isArray(data.syncLogs)) setSyncLogs(data.syncLogs);
         if (data.lastSyncedAt !== undefined) {
           lastSyncedAtRef.current = data.lastSyncedAt;
           setLastSyncedAt(data.lastSyncedAt);
@@ -503,7 +489,6 @@ export function useFeedPolling({
 
   return {
     lastSyncedAt,
-    syncLogs,
     evaluator,
     availableBuildId,
     pollStatus,
