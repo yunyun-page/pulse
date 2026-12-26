@@ -114,53 +114,62 @@ function buildNotModifiedOutput(
   };
 }
 
-export const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+export const MAX_RESPONSE_BYTES = DEFAULT_MAX_RESPONSE_BYTES;
 export const MAX_HTML_CHANGELOG_CHARS = 500_000;
 
-async function readResponseTextWithLimit(res: Response, maxBytes: number): Promise<string> {
-  const contentLengthHeader = res.headers.get("content-length");
-  if (contentLengthHeader) {
-    const declaredBytes = Number.parseInt(contentLengthHeader, 10);
-    if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
-      await res.body?.cancel();
-      throw new Error(`Response exceeded maximum size of ${maxBytes} bytes`);
-    }
-  }
-
-  if (!res.body || typeof res.body.getReader !== "function") {
+async function readResponseTextWithLimit(
+  res: Response,
+  maxBytes: number
+): Promise<string> {
+  if (!res.body) {
     const text = await res.text();
-    if (Buffer.byteLength(text, "utf8") > maxBytes) {
-      throw new Error(`Response exceeded maximum size of ${maxBytes} bytes`);
+    const byteLength = new TextEncoder().encode(text).byteLength;
+    if (byteLength > maxBytes) {
+      throw new Error(`Response too large: body exceeds ${maxBytes} byte limit`);
     }
     return text;
   }
 
   const reader = res.body.getReader();
-  const decoder = new TextDecoder("utf-8");
-  const chunks: string[] = [];
+  const chunks: Uint8Array[] = [];
   let totalBytes = 0;
+  let completed = false;
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        completed = true;
+        break;
+      }
+      if (!value || value.byteLength === 0) continue;
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
-        await reader.cancel();
-        throw new Error(`Response exceeded maximum size of ${maxBytes} bytes`);
+        throw new Error(`Response too large: body exceeds ${maxBytes} byte limit`);
       }
-      chunks.push(decoder.decode(value, { stream: true }));
+      chunks.push(value);
     }
-    chunks.push(decoder.decode());
-    return chunks.join("");
   } finally {
+    if (!completed) {
+      await reader.cancel().catch(() => {});
+    }
     reader.releaseLock();
   }
+
+  const decoder = new TextDecoder();
+  let text = "";
+  for (const chunk of chunks) {
+    text += decoder.decode(chunk, { stream: true });
+  }
+  text += decoder.decode();
+  return text;
 }
 
-async function fetchText(
+export async function fetchText(
   url: string,
-  validators?: ConditionalValidators
+  validators?: ConditionalValidators,
+  maxBytes: number = DEFAULT_MAX_RESPONSE_BYTES
 ): Promise<FetchTextResult> {
   const headers: Record<string, string> = { ...REQUEST_HEADERS };
   const prevEtag = validators?.etag?.trim() || undefined;
@@ -189,12 +198,28 @@ async function fetchText(
   }
 
   if (!res.ok) {
+    await res.body?.cancel?.().catch(() => {});
     throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  }
+
+  const rawContentLength = res.headers.get("content-length")?.trim();
+  if (rawContentLength && /^\d+$/.test(rawContentLength)) {
+    const contentLength = Number(rawContentLength);
+    if (contentLength > maxBytes) {
+      await res.body?.cancel?.().catch(() => {});
+      throw new Error(
+        `Response too large: Content-Length ${contentLength} exceeds ${maxBytes} byte limit`
+      );
+    }
   }
 
   return {
     notModified: false,
+<<<<<<< HEAD
     text: await readResponseTextWithLimit(res, MAX_RESPONSE_BYTES),
+=======
+    text: await readResponseTextWithLimit(res, maxBytes),
+>>>>>>> origin/stitch/fix-collector-response-size-limit-jm1-8dbefb4b-5969-45b8-bc6a-e6d8154dfff7
     etag: responseEtag,
     lastModified: responseLastModified,
   };
