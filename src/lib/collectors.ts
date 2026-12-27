@@ -2,7 +2,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { Agent } from "undici";
 import { XMLParser } from "fast-xml-parser";
-import { compactWhitespace, sha256, stripHtml, toIsoDate } from "./text";
+import { compactWhitespace, sha256, stripHtml, toIndexSafeLower, toIsoDate } from "./text";
 import { sanitizeHttpUrl } from "./url";
 import type { RawCandidate, SourceConfig, SourceSnapshot } from "./types";
 
@@ -792,12 +792,6 @@ async function collectOpenRouterModels(
       ...(fetched.lastModified ? { lastModified: fetched.lastModified } : {}),
     },
   };
-}
-
-function toIndexSafeLower(input: string): string {
-  const lower = input.toLowerCase();
-  if (lower.length === input.length) return lower;
-  return input.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
 }
 
 function isWordCharCode(code: number): boolean {

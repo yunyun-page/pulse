@@ -38,12 +38,6 @@ export interface FeedFilters {
   /** Empty string or an exact source id. */
   sourceId?: string;
   query?: string;
-  /**
-   * Prebuilt lowercase haystacks by item id (see buildSearchHaystack). When
-   * provided, search reuses them instead of rebuilding the haystack per item
-   * per keystroke. Ids missing from the map fall back to a fresh build.
-   */
-  searchIndex?: ReadonlyMap<string, string>;
   subscribedOnly?: boolean;
   pinnedVendors?: readonly string[];
   rumorType?: "all" | RumorType;
@@ -105,12 +99,6 @@ export function buildSearchHaystack(item: FilterableUpdateItem): string {
     .toLowerCase();
 }
 
-export function matchesSearchQuery(item: FilterableUpdateItem, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return buildSearchHaystack(item).includes(q);
-}
-
 function matchesCredibility(item: ClientUpdateItem, filter: CredibilityFilter): boolean {
   const cred = item.rumor?.credibility ?? "unverified";
   switch (filter) {
@@ -140,7 +128,6 @@ export function filterUpdates<T extends FilterableUpdateItem>(
     vendor = "all",
     sourceId = "",
     query = "",
-    searchIndex,
     subscribedOnly = false,
     pinnedVendors = [],
     rumorType = "all",
@@ -160,10 +147,7 @@ export function filterUpdates<T extends FilterableUpdateItem>(
     if (vendor && vendor !== "all" && item.vendor !== vendor) return false;
     if (sourceId && item.sourceId !== sourceId) return false;
     if (pinned && !pinned.has(item.vendor)) return false;
-    if (q) {
-      const haystack = searchIndex?.get(item.id) ?? buildSearchHaystack(item);
-      if (!haystack.includes(q)) return false;
-    }
+    if (q && !buildSearchHaystack(item).includes(q)) return false;
     return true;
   });
 }

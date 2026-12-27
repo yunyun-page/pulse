@@ -56,7 +56,7 @@ export function decodeHtmlEntities(input: string): string {
 export const MAX_STRIP_HTML_INPUT_CHARS = 250_000;
 export const MAX_SUMMARY_LINE_INPUT_CHARS = 100_000;
 
-function toIndexSafeLower(input: string): string {
+export function toIndexSafeLower(input: string): string {
   const lower = input.toLowerCase();
   if (lower.length === input.length) return lower;
   return input.replace(/[A-Z]/g, (ch) => ch.toLowerCase());

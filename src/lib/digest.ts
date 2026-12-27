@@ -166,9 +166,3 @@ export function buildDigest(
 
   return { entries, totalCandidates: candidates.length };
 }
-
-export function serializeDigestEntry(entry: DigestEntry): DigestEntry & {
-  item: UpdateItem;
-} {
-  return entry;
-}
