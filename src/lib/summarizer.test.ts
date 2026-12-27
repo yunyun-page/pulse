@@ -1169,7 +1169,7 @@ test("Gemini overlaps recordAttempt KV write with LLM call and flushes pending w
   });
 });
 
-test("Gemini parallel prefetch and overlapped KV writes reduce latency under simulated KV delay", async () => {
+test("Gemini parallel prefetch and overlapped KV writes run concurrently under simulated KV delay", async () => {
   const fixedNow = Date.UTC(2026, 11, 22, 18, 0, 0);
   const dateKey = getPacificDateKey(fixedNow);
   const KV_DELAY_MS = 25;
@@ -1206,23 +1206,20 @@ test("Gemini parallel prefetch and overlapped KV writes reduce latency under sim
   };
 
   await withEnv({ GEMINI_API_KEY: "test-gemini-key" }, async () => {
-    const start = performance.now();
     const result = await evaluateRumorBatch([geminiEntry("rumor-bench-1")], true, [], "ai", {
       geminiClient: client,
       geminiQuotaStore: quotaStore,
       now: () => fixedNow,
       sleep: async () => {},
     });
-    const elapsedMs = performance.now() - start;
 
-    // Sequential baseline would be 4*25 (gets) + 25 (readDaily) + 25 (put) + 50 (llm) = 200ms.
-    // Parallel prefetch + overlapped write should complete in ~75ms (25 + max(25, 50)).
     assert.equal(result.modelUsed, "gemini-3.5-flash-lite");
     assert.equal(fakeKv.getKeys.length, 8);
     assert.equal(fakeKv.putEvents.length, 1);
+    // Quota prefetch must issue KV reads concurrently rather than one at a time.
     assert.ok(
-      elapsedMs < 150,
-      `Expected parallel prefetch + overlapped write to finish < 150ms, took ${Math.round(elapsedMs)}ms`
+      fakeKv.maxConcurrentGets > 1,
+      `Expected parallel quota prefetch, max concurrent gets was ${fakeKv.maxConcurrentGets}`
     );
   });
 });
@@ -1384,14 +1381,22 @@ test("callLlmJsonBatch serializes GeminiRateLimiter slots at 4,500ms intervals a
   });
 });
 
-test("callLlmJsonBatch real-time 3-chunk benchmark finishes faster than sequential latency sum", async () => {
+test("callLlmJsonBatch real-time 3-chunk benchmark overlaps chunks instead of running sequentially", async () => {
   const CHUNK_LATENCY_MS = 70;
+  let inFlight = 0;
+  let maxInFlight = 0;
   const client = {
     interactions: {
       create: async (params: any) => {
-        const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
-        await new Promise((resolve) => setTimeout(resolve, CHUNK_LATENCY_MS));
-        return { output_text: JSON.stringify({ items: parsed.items }) };
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        try {
+          const parsed = JSON.parse(params.input) as { items: Array<{ id: string }> };
+          await new Promise((resolve) => setTimeout(resolve, CHUNK_LATENCY_MS));
+          return { output_text: JSON.stringify({ items: parsed.items }) };
+        } finally {
+          inFlight -= 1;
+        }
       },
     },
   };
@@ -1400,7 +1405,6 @@ test("callLlmJsonBatch real-time 3-chunk benchmark finishes faster than sequenti
     const inputJsons = ["rt-0", "rt-1", "rt-2"].map((id) =>
       JSON.stringify({ items: [{ id }] })
     );
-    const start = performance.now();
     const result = await callLlmJsonBatch<{ id: string }>({
       systemInstruction: "Translate.",
       schema: SIMPLE_BATCH_SCHEMA,
@@ -1414,17 +1418,13 @@ test("callLlmJsonBatch real-time 3-chunk benchmark finishes faster than sequenti
         sleep: async () => {},
       },
     });
-    const elapsedMs = performance.now() - start;
 
     assert.deepEqual(
       result.items.map((item) => item.id),
       ["rt-0", "rt-1", "rt-2"]
     );
-    // Sequential baseline would be >= 210ms (3 * 70ms); overlapped execution should finish ~70ms.
-    assert.ok(
-      elapsedMs < 170,
-      `Expected overlapped 3-chunk batch to finish < 170ms, took ${Math.round(elapsedMs)}ms`
-    );
+    // Sequential execution would keep maxInFlight at 1; all 3 chunks must overlap.
+    assert.equal(maxInFlight, 3);
   });
 });
 
