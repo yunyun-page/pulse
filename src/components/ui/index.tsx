@@ -32,10 +32,6 @@ export const TONE_CLASS: Record<Tone, string> = {
   eucalyptus: "bg-tone-eucalyptus-bg text-tone-eucalyptus-fg ring-1 ring-tone-eucalyptus-ring",
 };
 
-export function toneClass(tone: Tone): string {
-  return TONE_CLASS[tone];
-}
-
 export const TONE_CONTROL_CLASS: Record<Tone, string> = {
   info: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-fg",
   caution: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-fg",

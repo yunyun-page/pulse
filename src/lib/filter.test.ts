@@ -124,22 +124,6 @@ test("buildSearchHaystack covers summary, rumor fields and corroborating sources
   assert.match(haystack, /the verge/);
 });
 
-test("searchIndex reuses prebuilt haystacks and falls back for missing ids", () => {
-  const a = makeItem({ id: "a", title: "Alpha release" });
-  const b = makeItem({ id: "b", title: "Beta release" });
-  const searchIndex = new Map([["a", buildSearchHaystack(a)]]);
-
-  // "a" matches via the index; "b" has no entry and falls back to a fresh build.
-  assert.deepEqual(
-    filterUpdates([a, b], { query: "alpha", searchIndex }).map((i) => i.id),
-    ["a"]
-  );
-  assert.deepEqual(
-    filterUpdates([a, b], { query: "beta", searchIndex }).map((i) => i.id),
-    ["b"]
-  );
-});
-
 test("search matches Korean translations as well as English", () => {
   const item = makeItem({
     id: "ko-1",

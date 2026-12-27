@@ -1,3 +1,9 @@
+export function parseValidDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
 export function ifNoneMatchMatches(header: string | null, etag: string): boolean {
   if (!header) return false;
   return header.split(",").some((candidate) => {

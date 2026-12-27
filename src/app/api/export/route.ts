@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { APP_BUILD_ID } from "@/lib/build-info";
 import { getSourcesByDomain } from "@/lib/sources";
+import { escapeXml } from "@/lib/seo";
 import { readStore } from "@/lib/storage";
 import type { Domain } from "@/lib/types";
 
@@ -8,15 +9,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300";
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
 
 function buildOpml(domain: Domain): string {
   const sources = getSourcesByDomain(domain)
