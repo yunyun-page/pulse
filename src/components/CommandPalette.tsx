@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useId } from "react";
 import { createPortal } from "react-dom";
 import { Command, X } from "lucide-react";
 import { getFocusTrapTarget, isolateModalSiblings } from "@/lib/modalFocus";
@@ -30,6 +30,10 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+
+  const idPrefix = useId();
+  const listboxId = `${idPrefix}-listbox`;
+  const optionId = (action: CommandAction) => `${idPrefix}-option-${action.id}`;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -143,9 +147,14 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                 }
               }
             }}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls={filtered.length > 0 ? listboxId : undefined}
+            aria-expanded={filtered.length > 0}
+            aria-activedescendant={activeAction ? optionId(activeAction) : undefined}
             aria-label={dict.commands.placeholder}
             placeholder={dict.commands.placeholder}
-            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle focus:outline-none"
+            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle"
           />
           <IconButton onClick={onClose} aria-label={dict.aria.close}>
             <X aria-hidden="true" className="h-4 w-4" />
@@ -157,12 +166,13 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
             {dict.commands.empty}
           </p>
         ) : (
-          <ul role="listbox" aria-label={dict.commands.paletteTitle} className="max-h-80 overflow-y-auto p-1.5">
+          <ul role="listbox" id={listboxId} aria-label={dict.commands.paletteTitle} className="max-h-80 overflow-y-auto p-1.5">
             {filtered.map((action, index) => (
               <li key={action.id}>
                 <button
                   type="button"
                   role="option"
+                  id={optionId(action)}
                   aria-selected={index === activeIndex}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => {
