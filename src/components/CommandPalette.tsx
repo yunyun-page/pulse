@@ -107,7 +107,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-[10vh] backdrop-blur-sm sm:pt-[12vh]"
       onClick={onClose}
     >
       <div
@@ -116,10 +116,10 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
         aria-modal="true"
         aria-label={dict.commands.paletteTitle}
         tabIndex={-1}
-        className="surface-modal w-full max-w-lg overflow-hidden rounded-xl shadow-raised"
+        className="surface-modal w-full max-w-xl overflow-hidden rounded-xl shadow-raised"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <Command aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-subtle" />
           <input
             ref={inputRef}
@@ -154,7 +154,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
             aria-activedescendant={activeAction ? optionId(activeAction) : undefined}
             aria-label={dict.commands.placeholder}
             placeholder={dict.commands.placeholder}
-            className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle"
+            className="h-12 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle"
           />
           <IconButton onClick={onClose} aria-label={dict.aria.close}>
             <X aria-hidden="true" className="h-4 w-4" />
@@ -162,11 +162,11 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
         </div>
 
         {filtered.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-ink-subtle">
+          <p className="px-4 py-6 text-center text-sm text-ink-subtle">
             {dict.commands.empty}
           </p>
         ) : (
-          <ul role="listbox" id={listboxId} aria-label={dict.commands.paletteTitle} className="max-h-80 overflow-y-auto p-1.5">
+          <ul role="listbox" id={listboxId} aria-label={dict.commands.paletteTitle} className="max-h-96 overflow-y-auto p-2">
             {filtered.map((action, index) => (
               <li key={action.id}>
                 <button
@@ -180,7 +180,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                     action.run();
                   }}
                   className={cn(
-                    "flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors",
+                    "flex min-h-12 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors sm:min-h-11",
                     index === activeIndex
                       ? "bg-tone-info-bg text-ink"
                       : "text-ink-muted hover:text-ink"
@@ -188,7 +188,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                 >
                   <span className="font-medium">{action.label}</span>
                   {action.hint ? (
-                    <span className="font-mono text-[10px] text-ink-subtle">
+                    <span className="font-mono text-xs text-ink-subtle">
                       {action.hint}
                     </span>
                   ) : null}
@@ -198,7 +198,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
           </ul>
         )}
 
-        <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[10px] text-ink-subtle">
+        <div className="flex items-center justify-between border-t border-line px-4 py-2 text-xs text-ink-subtle">
           <span>{dict.commands.navigateHint}</span>
           <span>{dict.commands.closeHint}</span>
         </div>

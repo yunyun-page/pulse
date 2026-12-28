@@ -33,15 +33,15 @@ export function FeedEmptyState({
     scheduleFocusHandoff(resetFocusTargets);
   };
   return (
-    <div className="surface-card rounded-xl p-10 text-center">
-      <p className="text-sm font-semibold text-ink">
+    <div className="surface-card rounded-xl p-6 text-center sm:p-8">
+      <p className="text-base font-semibold text-ink">
         {isEmptyTrack
           ? activeTrack === "official"
             ? dict.empty.noOfficialYet
             : dict.empty.noSignalsYet
           : dict.empty.noMatch}
       </p>
-      <p className="mt-1.5 text-xs text-ink-subtle">
+      <p className="mt-1.5 text-sm text-ink-muted">
         {isEmptyTrack ? dict.empty.collectedAuto : dict.empty.resetHint}
       </p>
       {searchQuery && (
@@ -50,9 +50,11 @@ export function FeedEmptyState({
         </p>
       )}
       {!isEmptyTrack && (
-        <Button onClick={handleReset} className="mt-4">
-          {dict.empty.resetFilters}
-        </Button>
+        <div className="mt-5 border-t border-line pt-4">
+          <Button onClick={handleReset}>
+            {dict.empty.resetFilters}
+          </Button>
+        </div>
       )}
     </div>
   );

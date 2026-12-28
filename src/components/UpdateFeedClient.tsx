@@ -1089,7 +1089,7 @@ export function UpdateFeedClient({
         />
 
         {/* Main Feed */}
-        <main id="main-content" tabIndex={-1} className="mx-auto mt-4 max-w-feed px-4">
+        <main id="main-content" tabIndex={-1} className="mx-auto mt-5 max-w-feed px-4 sm:px-6">
           <div
             id="feed-panel"
             role="tabpanel"
@@ -1116,7 +1116,7 @@ export function UpdateFeedClient({
               <div
                 data-testid="feed-page-error"
                 className={cn(
-                  "mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs font-medium",
+                  "mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-4 text-sm font-medium",
                   TONE_CLASS.negative
                 )}
               >
@@ -1157,7 +1157,7 @@ export function UpdateFeedClient({
                 ref={feedListRef}
                 aria-busy={isLoadingPage || isLoadingMore ? "true" : undefined}
                 className={cn(
-                  "flex flex-col gap-3.5 transition-opacity duration-150",
+                  "flex flex-col gap-4 transition-opacity duration-200 sm:gap-5",
                   isLoadingPage && "opacity-60"
                 )}
               >
@@ -1178,7 +1178,7 @@ export function UpdateFeedClient({
                   <div
                     data-testid="feed-load-more-error"
                     className={cn(
-                      "flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs font-medium",
+                      "flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-4 text-sm font-medium",
                       TONE_CLASS.negative
                     )}
                   >
@@ -1239,7 +1239,7 @@ export function UpdateFeedClient({
                     ref={endOfFeedRef}
                     tabIndex={-1}
                     data-testid="feed-end-summary"
-                    className="pt-2 text-center text-xs text-ink-subtle"
+                    className="pt-2 text-center text-sm text-ink-subtle"
                   >
                     {dict.status.allLoaded(total)}
                   </p>

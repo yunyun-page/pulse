@@ -57,16 +57,16 @@ export function UpdateBanner({
       role="region"
       aria-label={dict.banner.newVersion}
       onFocusCapture={handleFocusCapture}
-      className="fixed bottom-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 sm:bottom-6"
+      className="fixed bottom-24 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 sm:bottom-6"
     >
-      <div className="surface-modal flex items-center justify-between gap-3 rounded-xl px-4 py-3">
+      <div className="surface-modal flex items-center justify-between gap-3 rounded-xl px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-start gap-2.5">
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-tone-info-bg text-tone-info-fg">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-tone-info-bg text-tone-info-fg">
             <RefreshCw aria-hidden="true" className="h-4 w-4" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-ink">{dict.banner.newVersion}</p>
-            <p className="text-[11px] text-ink-subtle">
+            <p className="text-sm font-semibold text-ink">{dict.banner.newVersion}</p>
+            <p className="text-xs text-ink-muted">
               {dict.banner.refreshHint}
             </p>
           </div>
@@ -76,7 +76,7 @@ export function UpdateBanner({
           <Button
             variant="primary"
             onClick={() => window.location.reload()}
-            className="min-h-10 sm:min-h-8"
+            className="min-h-11 sm:min-h-10"
           >
             <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
             <span>{dict.banner.refresh}</span>

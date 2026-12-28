@@ -39,17 +39,17 @@ const CREDIBILITY: Record<
 };
 
 const CARD_CLASS =
-  "rounded-xl border border-line bg-surface p-4 shadow-card transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-raised sm:p-5";
+  "rounded-xl border border-line bg-surface p-4 shadow-card transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-raised sm:p-6";
 const BULLET_CLASS =
-  "mt-3 space-y-1.5 text-[13px] leading-relaxed text-ink-muted sm:text-sm";
+  "mt-4 space-y-2 text-sm leading-relaxed text-ink-muted";
 const FOOTER_CLASS =
-  "mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3";
+  "mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4";
 const SOURCE_LINK =
-  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-8";
+  "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-10";
 const RUMOR_SOURCE_LINK =
-  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-8";
+  "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-10";
 const CORROBORATION_LINK =
-  "inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg transition-colors duration-150 hover:bg-tone-pine-bg sm:min-h-8";
+  "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg transition-colors duration-150 hover:bg-tone-pine-bg sm:min-h-10";
 
 function resolveLinkContext(
   ...candidates: Array<string | undefined>
@@ -107,7 +107,7 @@ function Headline({ item }: { item: LocalizedUpdateItem }) {
     <>
       <h2
         lang={item.fieldLangs?.headline}
-        className="mt-2.5 text-base font-semibold leading-snug text-ink sm:text-[17px]"
+        className="mt-2.5 text-lg font-semibold leading-snug text-ink sm:text-xl"
       >
         {item.headline}
       </h2>
@@ -226,7 +226,7 @@ export const RumorCard = memo(function RumorCard({
         lang={item.fieldLangs?.summary}
       />
 
-      <div className="inset-panel mt-3.5 grid grid-cols-1 gap-2.5 rounded-lg p-3.5 text-xs text-ink-muted sm:grid-cols-2 sm:gap-3.5">
+      <div className="inset-panel mt-4 grid grid-cols-1 gap-2.5 rounded-lg p-4 text-xs text-ink-muted sm:grid-cols-2 sm:gap-3.5">
         <div className="space-y-0.5">
           <p className="text-[11px] font-semibold text-accent">
             {dict.cards.coreClaim}
@@ -288,7 +288,7 @@ export const RumorCard = memo(function RumorCard({
         <div className="flex flex-wrap items-center gap-1.5">
           {corroborations.length > 1 ? (
             <details className="group w-full sm:w-auto">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg hover:bg-tone-pine-bg sm:min-h-8">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg hover:bg-tone-pine-bg sm:min-h-10">
                 <span>{dict.cards.moreSources(corroborations.length)}</span>
                 <span aria-hidden="true" className="transition-transform group-open:rotate-180">
                   ▾
@@ -306,7 +306,7 @@ export const RumorCard = memo(function RumorCard({
                         <span
                           translate="no"
                           title={src.title}
-                          className="inline-flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-subtle sm:min-h-8"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-subtle sm:min-h-10"
                         >
                           <span>{src.sourceName}</span>
                         </span>
@@ -400,7 +400,7 @@ export const OfficialCard = memo(function OfficialCard({
       />
 
       {item.devImpact && !isGenericDevImpact(item.devImpact) ? (
-        <div className="inset-panel mt-3 rounded-lg px-3.5 py-2.5 text-xs text-ink-muted">
+        <div className="inset-panel mt-4 rounded-lg p-4 text-xs text-ink-muted">
           <strong className="font-semibold text-ink">{dict.cards.developerNote}: </strong>
           <span lang={item.fieldLangs?.devImpact}>{item.devImpact}</span>
         </div>

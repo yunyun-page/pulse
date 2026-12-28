@@ -3,56 +3,56 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * P0 · Design tokens (Matcha)
+ * P0 · Design tokens (Neural Editorial)
  * primitive → semantic → component. Components must never use raw hex values.
  */
 
 /* Primitive layer ------------------------------------------------------- */
 /*
- * Matcha signature palette:
- *   #F2F4E8 soft matcha paper background   #FBFCF5 rice-milk surface
- *   #436A26 ceremonial matcha primary      #D98E3B warm amber accent
- *   #1B2414 deep moss ink
- * Light surfaces stay airy matcha-cream; primary green carries official
- * states and amber carries signals, while #1B2414 serves as both light-mode
- * ink and the Matcha Dark canvas.
+ * Neural Editorial signature palette:
+ *   #f8fafc slate-50 background       #ffffff pure white surface
+ *   #7c3aed violet-700 primary        #0e7490 cyan-700 signal
+ *   #0f172a slate-900 deep ink
+ * Light surfaces stay cool-white slate; primary violet carries official
+ * states and cyan carries signals, while #0f172a serves as both light-mode
+ * ink and the Neural Editorial dark canvas.
  */
 :root {
-  --mt-background: #f2f4e8;
-  --mt-surface: #fbfcf5;
-  --mt-primary: #436a26;
-  --mt-accent: #d98e3b;
-  --mt-text: #1b2414;
+  --mt-background: #f8fafc;
+  --mt-surface: #ffffff;
+  --mt-primary: #7c3aed;
+  --mt-teal-deep: #0e7490;
+  --mt-text: #0f172a;
 
-  /* Matcha light derivations & accessible text/action steps */
-  --mt-surface-soft: #e9eedc;
-  --mt-surface-inset: #eff2e4;
-  --mt-line: #d7dfc8;
-  --mt-line-strong: #adb99a;
-  --mt-line-control: #758365;
-  --mt-ink-muted: #45523a;
-  --mt-ink-subtle: #57654a;
-  --mt-primary-strong: #34541d;
-  --mt-primary-deep: #2f5a21;
-  --mt-amber-deep: #8a4f14;
-  --mt-clay: #a13a2b;
+  /* Neural Editorial light derivations & accessible text/action steps */
+  --mt-surface-soft: #f1f5f9;
+  --mt-surface-inset: #eef2ff;
+  --mt-line: #cbd5e1;
+  --mt-line-strong: #94a3b8;
+  --mt-line-control: #64748b;
+  --mt-ink-muted: #334155;
+  --mt-ink-subtle: #475569;
+  --mt-primary-strong: #6d28d9;
+  --mt-primary-deep: #5b21b6;
+  --mt-success: #166534;
+  --mt-clay: #b91c1c;
 
-  /* Matcha Dark primitives */
-  --mt-dark-canvas: #1b2414;
-  --mt-dark-surface: #222c1a;
-  --mt-dark-surface-soft: #2a3520;
-  --mt-dark-surface-inset: #1e2817;
-  --mt-dark-line: #3a4632;
-  --mt-dark-line-strong: #5b6b4e;
-  --mt-dark-line-control: #758666;
-  --mt-dark-text: #f2f4e8;
-  --mt-dark-muted: #c8cfbc;
-  --mt-dark-subtle: #a4ae96;
-  --mt-dark-primary: #a7c983;
-  --mt-dark-primary-strong: #c0dc9f;
-  --mt-dark-accent: #e4a560;
-  --mt-dark-success: #9cd67e;
-  --mt-dark-danger: #f0958a;
+  /* Neural Editorial dark primitives */
+  --mt-dark-canvas: #0f172a;
+  --mt-dark-surface: #192134;
+  --mt-dark-surface-soft: #111c30;
+  --mt-dark-surface-inset: #151f35;
+  --mt-dark-line: #334155;
+  --mt-dark-line-strong: #475569;
+  --mt-dark-line-control: #64748b;
+  --mt-dark-text: #f8fafc;
+  --mt-dark-muted: #cbd5e1;
+  --mt-dark-subtle: #94a3b8;
+  --mt-dark-primary: #a78bfa;
+  --mt-dark-primary-strong: #c4b5fd;
+  --mt-dark-accent: #22d3ee;
+  --mt-dark-success: #4ade80;
+  --mt-dark-danger: #f87171;
 }
 
 /* Semantic layer · light ------------------------------------------------ */
@@ -75,49 +75,50 @@
   --accent: var(--mt-primary);
   --accent-strong: var(--mt-primary-strong);
   --on-accent: var(--mt-surface);
-  --signal: var(--mt-amber-deep);
+  --signal: var(--mt-teal-deep);
   --on-signal: var(--mt-surface);
-  --success: var(--mt-primary-deep);
+  --success: var(--mt-success);
   --danger: var(--mt-clay);
   --focus: var(--mt-primary-strong);
 
-  --tone-info-fg: #3d6222;
-  --tone-info-bg: rgba(79, 122, 46, 0.12);
-  --tone-info-ring: rgba(79, 122, 46, 0.28);
-  --tone-caution-fg: #8a4f14;
-  --tone-caution-bg: rgba(217, 142, 59, 0.22);
-  --tone-caution-ring: rgba(138, 79, 20, 0.28);
-  --tone-positive-fg: #2f5a21;
-  --tone-positive-bg: rgba(47, 90, 33, 0.11);
-  --tone-positive-ring: rgba(47, 90, 33, 0.24);
-  --tone-negative-fg: #983a2b;
-  --tone-negative-bg: rgba(161, 58, 43, 0.1);
-  --tone-negative-ring: rgba(152, 58, 43, 0.26);
-  --tone-neutral-fg: #434e3a;
-  --tone-neutral-bg: rgba(27, 36, 20, 0.06);
-  --tone-neutral-ring: rgba(27, 36, 20, 0.15);
-  --tone-moss-fg: #4a5a1c;
-  --tone-moss-bg: rgba(120, 138, 48, 0.14);
-  --tone-moss-ring: rgba(74, 90, 28, 0.28);
-  --tone-pine-fg: #2e4d3a;
-  --tone-pine-bg: rgba(46, 77, 58, 0.1);
-  --tone-pine-ring: rgba(46, 77, 58, 0.3);
-  --tone-eucalyptus-fg: #2e5a55;
-  --tone-eucalyptus-bg: rgba(46, 90, 85, 0.1);
-  --tone-eucalyptus-ring: rgba(46, 90, 85, 0.24);
+  /* Tones: violet/indigo, amber, green, red, slate, olive, teal, cyan */
+  --tone-info-fg: #4338ca;
+  --tone-info-bg: rgba(99, 102, 241, 0.10);
+  --tone-info-ring: rgba(99, 102, 241, 0.28);
+  --tone-caution-fg: #92400e;
+  --tone-caution-bg: rgba(217, 119, 6, 0.12);
+  --tone-caution-ring: rgba(146, 64, 14, 0.28);
+  --tone-positive-fg: #166534;
+  --tone-positive-bg: rgba(22, 101, 52, 0.10);
+  --tone-positive-ring: rgba(22, 101, 52, 0.26);
+  --tone-negative-fg: #991b1b;
+  --tone-negative-bg: rgba(153, 27, 27, 0.10);
+  --tone-negative-ring: rgba(153, 27, 27, 0.26);
+  --tone-neutral-fg: #334155;
+  --tone-neutral-bg: rgba(15, 23, 42, 0.06);
+  --tone-neutral-ring: rgba(15, 23, 42, 0.16);
+  --tone-moss-fg: #3f6212;
+  --tone-moss-bg: rgba(101, 163, 13, 0.12);
+  --tone-moss-ring: rgba(63, 98, 18, 0.28);
+  --tone-pine-fg: #115e59;
+  --tone-pine-bg: rgba(17, 94, 89, 0.10);
+  --tone-pine-ring: rgba(17, 94, 89, 0.26);
+  --tone-eucalyptus-fg: #164e63;
+  --tone-eucalyptus-bg: rgba(22, 78, 99, 0.10);
+  --tone-eucalyptus-ring: rgba(22, 78, 99, 0.24);
 
-  --overlay: rgba(27, 36, 20, 0.52);
+  --overlay: rgba(15, 23, 42, 0.52);
 
-  --shadow-card: 0 1px 2px rgba(27, 36, 20, 0.06);
-  --shadow-raised: 0 10px 24px -14px rgba(27, 36, 20, 0.22);
-  --shadow-modal: 0 24px 48px -16px rgba(27, 36, 20, 0.32);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-raised: 0 10px 24px -14px rgba(109, 40, 217, 0.18);
+  --shadow-modal: 0 24px 48px -16px rgba(15, 23, 42, 0.28);
 
   --app-font: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono-font: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --stroke-top: 9.5rem;
 }
 
-/* Semantic layer · Matcha Dark ------------------------------------------ */
+/* Semantic layer · Neural Editorial Dark --------------------------------- */
 :root.dark {
   color-scheme: dark;
 
@@ -141,36 +142,37 @@
   --danger: var(--mt-dark-danger);
   --focus: var(--mt-dark-primary-strong);
 
-  --tone-info-fg: #c0dc9f;
-  --tone-info-bg: rgba(167, 201, 131, 0.16);
-  --tone-info-ring: rgba(192, 220, 159, 0.32);
-  --tone-caution-fg: #f2c486;
-  --tone-caution-bg: rgba(217, 142, 59, 0.18);
-  --tone-caution-ring: rgba(228, 165, 96, 0.36);
-  --tone-positive-fg: #a9de90;
-  --tone-positive-bg: rgba(156, 214, 126, 0.14);
-  --tone-positive-ring: rgba(169, 222, 144, 0.28);
-  --tone-negative-fg: #f4ada2;
-  --tone-negative-bg: rgba(240, 149, 138, 0.16);
-  --tone-negative-ring: rgba(244, 173, 162, 0.32);
-  --tone-neutral-fg: #c8cfbc;
-  --tone-neutral-bg: rgba(242, 244, 232, 0.07);
-  --tone-neutral-ring: rgba(242, 244, 232, 0.16);
-  --tone-moss-fg: #d4df9b;
-  --tone-moss-bg: rgba(180, 196, 106, 0.14);
-  --tone-moss-ring: rgba(212, 223, 155, 0.32);
-  --tone-pine-fg: #a3cdb2;
-  --tone-pine-bg: rgba(126, 176, 148, 0.14);
-  --tone-pine-ring: rgba(163, 205, 178, 0.34);
-  --tone-eucalyptus-fg: #9fd3c9;
-  --tone-eucalyptus-bg: rgba(126, 191, 179, 0.14);
-  --tone-eucalyptus-ring: rgba(159, 211, 201, 0.3);
+  /* Tones: violet/indigo, amber, green, red, slate, lime, teal, cyan */
+  --tone-info-fg: #a5b4fc;
+  --tone-info-bg: rgba(99, 102, 241, 0.14);
+  --tone-info-ring: rgba(165, 180, 252, 0.32);
+  --tone-caution-fg: #fcd34d;
+  --tone-caution-bg: rgba(252, 211, 77, 0.12);
+  --tone-caution-ring: rgba(252, 211, 77, 0.30);
+  --tone-positive-fg: #4ade80;
+  --tone-positive-bg: rgba(74, 222, 128, 0.12);
+  --tone-positive-ring: rgba(74, 222, 128, 0.28);
+  --tone-negative-fg: #fca5a5;
+  --tone-negative-bg: rgba(248, 113, 113, 0.14);
+  --tone-negative-ring: rgba(252, 165, 165, 0.30);
+  --tone-neutral-fg: #94a3b8;
+  --tone-neutral-bg: rgba(248, 250, 252, 0.07);
+  --tone-neutral-ring: rgba(248, 250, 252, 0.16);
+  --tone-moss-fg: #bef264;
+  --tone-moss-bg: rgba(190, 242, 100, 0.12);
+  --tone-moss-ring: rgba(190, 242, 100, 0.28);
+  --tone-pine-fg: #5eead4;
+  --tone-pine-bg: rgba(94, 234, 212, 0.12);
+  --tone-pine-ring: rgba(94, 234, 212, 0.28);
+  --tone-eucalyptus-fg: #67e8f9;
+  --tone-eucalyptus-bg: rgba(103, 232, 249, 0.12);
+  --tone-eucalyptus-ring: rgba(103, 232, 249, 0.26);
 
-  --overlay: rgba(9, 13, 7, 0.76);
+  --overlay: rgba(2, 6, 23, 0.76);
 
-  --shadow-card: 0 1px 2px rgba(5, 8, 4, 0.32);
-  --shadow-raised: 0 12px 28px -16px rgba(5, 8, 4, 0.72);
-  --shadow-modal: 0 24px 48px -16px rgba(5, 8, 4, 0.78);
+  --shadow-card: 0 1px 2px rgba(2, 6, 23, 0.36);
+  --shadow-raised: 0 12px 28px -16px rgba(167, 139, 250, 0.20);
+  --shadow-modal: 0 24px 48px -16px rgba(2, 6, 23, 0.72);
 }
 
 /* Tailwind theme bridge ------------------------------------------------- */
@@ -198,7 +200,7 @@
   --color-focus: var(--focus);
   --color-overlay: var(--overlay);
 
-  --container-feed: 1040px;
+  --container-feed: 1080px;
 
   --color-tone-info-fg: var(--tone-info-fg);
   --color-tone-info-bg: var(--tone-info-bg);
@@ -225,10 +227,10 @@
   --color-tone-eucalyptus-bg: var(--tone-eucalyptus-bg);
   --color-tone-eucalyptus-ring: var(--tone-eucalyptus-ring);
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
 }
 
 /* Component layer ------------------------------------------------------- */
