@@ -32,7 +32,7 @@ export function YunyunHubLink({
       aria-label={label}
       draggable={false}
       className={cn(
-        "flex shrink-0 items-center justify-center opacity-[0.78] transition-opacity duration-150 hover:opacity-100",
+        "flex shrink-0 items-center justify-center min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 opacity-[0.78] transition-opacity duration-150 hover:opacity-100",
         className
       )}
     >
