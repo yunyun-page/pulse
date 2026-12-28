@@ -74,7 +74,7 @@ export function FeedCommandBar({
             tabIndex={activeTrack === "official" ? 0 : -1}
             onKeyDown={handleTrackTabKeyDown}
             className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
+              "inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-10",
               activeTrack === "official"
                 ? "bg-accent text-on-accent shadow-card"
                 : "text-ink-muted hover:text-ink"
@@ -100,7 +100,7 @@ export function FeedCommandBar({
             tabIndex={activeTrack === "rumor" ? 0 : -1}
             onKeyDown={handleTrackTabKeyDown}
             className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
+              "inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-10",
               activeTrack === "rumor"
                 ? "bg-signal text-on-signal shadow-card"
                 : "text-ink-muted hover:text-ink"
@@ -160,11 +160,11 @@ interface FilterDockProps {
 }
 
 const FILTER_BUTTON =
-  "inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-8";
+  "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-10";
 const INACTIVE_FILTER =
   "bg-surface text-ink-muted ring-1 ring-line-control hover:text-ink hover:ring-ink-subtle";
 const SEGMENT_BTN =
-  "inline-flex min-h-10 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors duration-150 sm:min-h-7";
+  "inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors duration-150 sm:min-h-10";
 
 export function FilterDock({
   dict,
@@ -199,9 +199,9 @@ export function FilterDock({
     activeTrack === "official" ? "accent" : "signal";
 
   return (
-    <section aria-label={dict.aria.feedFilters} className="mx-auto mt-3 max-w-feed px-4">
-      <Surface variant="dock" className="rounded-xl p-3 sm:p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
+    <section aria-label={dict.aria.feedFilters} className="mx-auto mt-4 max-w-feed px-4">
+      <Surface variant="dock" className="rounded-xl p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {activeTrack === "official" ? (
             <>
               <div
@@ -336,7 +336,7 @@ export function FilterDock({
                   }
                 }}
                 aria-label={dict.filter.signalTypeFilter}
-                className="h-10 rounded-md border border-line-control bg-surface px-2.5 text-xs font-medium text-ink transition-colors focus:border-signal sm:ml-auto sm:h-8"
+                className="h-12 rounded-md border border-line-control bg-surface px-2.5 text-sm font-medium text-ink transition-colors focus:border-signal sm:ml-auto sm:h-10"
               >
                 <option value="all" className="bg-surface text-ink">
                   {dict.filter.allSignalTypes}
@@ -361,7 +361,7 @@ export function FilterDock({
         <div
           role="group"
           aria-label={dict.aria.vendorFilter}
-          className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5"
+          className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3"
         >
           <button
             type="button"
@@ -385,7 +385,7 @@ export function FilterDock({
                   translate="no"
                   onClick={() => setSelectedVendor(isSelected ? "all" : vendor)}
                   aria-pressed={isSelected}
-                  className="inline-flex h-full min-h-10 items-center py-1 pl-3 pr-1.5 sm:min-h-8"
+                  className="inline-flex h-full min-h-11 items-center py-1 pl-3 pr-1.5 sm:min-h-10"
                 >
                   {vendor}
                 </button>
@@ -400,7 +400,7 @@ export function FilterDock({
                     }
                     aria-label={dict.aria.toggleSubscription(vendor)}
                     aria-pressed={isPinned}
-                    className="inline-flex h-full min-h-10 items-center px-2.5 opacity-85 transition-opacity hover:opacity-100 sm:min-h-8"
+                    className="inline-flex h-full min-h-11 items-center px-2.5 opacity-85 transition-opacity hover:opacity-100 sm:min-h-10"
                   >
                     <Star
                       aria-hidden="true"

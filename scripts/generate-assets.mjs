@@ -1,5 +1,5 @@
 /**
- * Regenerates the PNG brand assets in public/ from pulse.svg (Matcha).
+ * Regenerates the PNG brand assets in public/ from pulse.svg (Neural Editorial).
  * Run with: npm run generate-assets
  *
  * Outputs (sizes match the previously committed assets):
@@ -41,38 +41,39 @@ function icoFromPng(png, size) {
   return Buffer.concat([header, entry, png]);
 }
 
+// Neural Editorial palette: dark slate background, violet/cyan accents
 const OG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
     <linearGradient id="topGrad" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4F7A2E"/>
-      <stop offset="50%" stop-color="#D98E3B"/>
-      <stop offset="100%" stop-color="#F2F4E8"/>
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="50%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
     </linearGradient>
     <linearGradient id="tileGrad" x1="148" y1="170" x2="320" y2="342" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#4F7A2E"/>
-      <stop offset="55%" stop-color="#D98E3B"/>
-      <stop offset="100%" stop-color="#F2F4E8"/>
+      <stop offset="0%" stop-color="#7C3AED"/>
+      <stop offset="55%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
     </linearGradient>
   </defs>
-  <rect width="1200" height="630" fill="#1B2414"/>
-  <path d="M0,455 C240,395 480,500 760,432 C980,382 1100,455 1200,420 L1200,630 L0,630 Z" fill="#222C1A"/>
-  <path d="M0,505 C280,450 540,542 820,485 C1010,446 1110,508 1200,478 L1200,630 L0,630 Z" fill="#4F7A2E" fill-opacity="0.34"/>
-  <path d="M0,552 C260,516 520,582 800,536 C990,505 1110,558 1200,530 L1200,630 L0,630 Z" fill="#D98E3B" fill-opacity="0.28"/>
-  <path d="M0,592 C310,568 610,612 910,578 C1060,562 1140,595 1200,582 L1200,630 L0,630 Z" fill="#F2F4E8" fill-opacity="0.20"/>
+  <rect width="1200" height="630" fill="#0F172A"/>
+  <path d="M0,455 C240,395 480,500 760,432 C980,382 1100,455 1200,420 L1200,630 L0,630 Z" fill="#192134"/>
+  <path d="M0,505 C280,450 540,542 820,485 C1010,446 1110,508 1200,478 L1200,630 L0,630 Z" fill="#7C3AED" fill-opacity="0.22"/>
+  <path d="M0,552 C260,516 520,582 800,536 C990,505 1110,558 1200,530 L1200,630 L0,630 Z" fill="#0E7490" fill-opacity="0.28"/>
+  <path d="M0,592 C310,568 610,612 910,578 C1060,562 1140,595 1200,582 L1200,630 L0,630 Z" fill="#F8FAFC" fill-opacity="0.08"/>
   <rect width="1200" height="10" fill="url(#topGrad)"/>
-  <rect x="84" y="88" width="1032" height="444" rx="34" fill="#222C1A" fill-opacity="0.94" stroke="#3A4632" stroke-width="2"/>
-  <rect x="148" y="166" width="172" height="172" rx="34" fill="#1E2817" stroke="url(#tileGrad)" stroke-width="3"/>
-  <text x="352" y="258" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="800" fill="#F2F4E8">Pulse</text>
-  <text x="355" y="314" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="#C8CFBC">Real-time AI &amp; Compute Release Tracker</text>
-  <g font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#F2F4E8">
-    <rect x="148" y="374" width="302" height="62" rx="31" fill="none" stroke="#A7C983" stroke-width="2.5"/>
+  <rect x="84" y="88" width="1032" height="444" rx="34" fill="#192134" fill-opacity="0.94" stroke="#334155" stroke-width="2"/>
+  <rect x="148" y="166" width="172" height="172" rx="34" fill="#0F172A" stroke="url(#tileGrad)" stroke-width="3"/>
+  <text x="352" y="258" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="800" fill="#F8FAFC">Pulse</text>
+  <text x="355" y="314" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="#94A3B8">Real-time AI &amp; Compute Release Tracker</text>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="700" fill="#F8FAFC">
+    <rect x="148" y="374" width="302" height="62" rx="31" fill="none" stroke="#A78BFA" stroke-width="2.5"/>
     <text x="299" y="414" text-anchor="middle">Official Releases</text>
-    <rect x="470" y="374" width="292" height="62" rx="31" fill="none" stroke="#E4A560" stroke-width="2.5"/>
+    <rect x="470" y="374" width="292" height="62" rx="31" fill="none" stroke="#22D3EE" stroke-width="2.5"/>
     <text x="616" y="414" text-anchor="middle">Early Signals</text>
-    <rect x="782" y="374" width="272" height="62" rx="31" fill="none" stroke="#9FD3C9" stroke-width="2.5"/>
+    <rect x="782" y="374" width="272" height="62" rx="31" fill="none" stroke="#4ADE80" stroke-width="2.5"/>
     <text x="918" y="414" text-anchor="middle">AI &amp; Compute</text>
   </g>
-  <text x="148" y="492" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#A4AE96">pulse.yunyun.page</text>
+  <text x="148" y="492" font-family="Arial, Helvetica, sans-serif" font-size="27" fill="#94A3B8">pulse.yunyun.page</text>
 </svg>`;
 
 async function renderOg() {

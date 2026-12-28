@@ -43,7 +43,7 @@ export function SearchField({
       />
       <input
         ref={inputRef}
-        className="h-11 w-full rounded-md border border-line-control bg-canvas pl-9 pr-11 text-xs text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-accent sm:h-9"
+        className="h-12 w-full rounded-md border border-line-control bg-canvas pl-9 pr-11 text-sm text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-accent sm:h-10"
         {...props}
         value={value}
       />
@@ -51,7 +51,7 @@ export function SearchField({
         <IconButton
           onClick={handleClear}
           aria-label={clearLabel}
-          className="absolute right-0.5 top-1/2 h-10 w-10 -translate-y-1/2 sm:h-8 sm:w-8"
+          className="absolute right-0.5 top-1/2 -translate-y-1/2"
         >
           <X aria-hidden="true" className="h-3.5 w-3.5" />
         </IconButton>

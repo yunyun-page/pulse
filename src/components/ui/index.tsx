@@ -57,7 +57,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold leading-4 tabular-nums",
+        "inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold leading-4 tabular-nums",
         !wrap && "whitespace-nowrap",
         TONE_CLASS[tone],
         className
@@ -96,8 +96,8 @@ export function Button({
       type={type}
       className={cn(
         density === "compact"
-          ? "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-8"
-          : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-9",
+          ? "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-10"
+          : "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-11",
         BUTTON_VARIANT[variant],
         className
       )}
@@ -118,7 +118,7 @@ export function IconButton({
     <button
       type={type}
       className={cn(
-        "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink sm:h-9 sm:w-9",
+        "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink sm:h-10 sm:w-10",
         className
       )}
       {...props}
@@ -157,7 +157,7 @@ export function chipClasses(
   tone: "accent" | "signal" = "accent"
 ): string {
   return cn(
-    "inline-flex min-h-10 items-center rounded-full text-xs font-medium transition-colors duration-150 sm:min-h-8",
+    "inline-flex min-h-11 items-center rounded-full text-xs font-medium transition-colors duration-150 sm:min-h-10",
     selected
       ? tone === "accent"
         ? "bg-accent text-on-accent ring-1 ring-accent"
@@ -174,8 +174,8 @@ export function segmentClass(
 ): string {
   return cn(
     compact
-      ? "inline-flex min-h-10 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8"
-      : "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-8",
+      ? "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-10"
+      : "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-semibold transition-colors duration-150 sm:min-h-10",
     active
       ? tone === "accent"
         ? "bg-accent text-on-accent shadow-card"
@@ -196,7 +196,7 @@ export function SectionLabel({
   return (
     <p
       className={cn(
-        "text-[11px] font-semibold uppercase tracking-wider text-ink-subtle",
+        "text-xs font-semibold tracking-wide text-ink-muted",
         className
       )}
     >

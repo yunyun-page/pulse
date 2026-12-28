@@ -20,19 +20,19 @@ export function YunyunHubLink({
 }) {
   const dimension = responsive ? 32 : size;
   const imgClass = responsive
-    ? "h-7 w-7 rounded-[6px] sm:h-8 sm:w-8"
+    ? "h-7 w-7 rounded-sm sm:h-8 sm:w-8"
     : size === 32
-      ? "h-8 w-8 rounded-[6px]"
+      ? "h-8 w-8 rounded-sm"
       : size === 28
-        ? "h-7 w-7 rounded-[6px]"
-        : "h-[22px] w-[22px] rounded-[6px]";
+        ? "h-7 w-7 rounded-sm"
+        : "h-[22px] w-[22px] rounded-sm";
   return (
     <a
       href="https://yunyun.page"
       aria-label={label}
       draggable={false}
       className={cn(
-        "flex shrink-0 items-center justify-center min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 opacity-[0.78] transition-opacity duration-150 hover:opacity-100",
+        "flex shrink-0 items-center justify-center min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 opacity-90 transition-opacity duration-150 hover:opacity-100",
         className
       )}
     >

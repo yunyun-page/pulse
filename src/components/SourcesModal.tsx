@@ -139,7 +139,7 @@ export function SourcesModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-overlay p-0 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onClose}
     >
       <div
@@ -149,18 +149,18 @@ export function SourcesModal({
         aria-labelledby="sources-title"
         aria-busy={status === "loading"}
         tabIndex={-1}
-        className="surface-modal max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-xl p-5 sm:rounded-xl"
+        className="surface-modal max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl p-5 sm:rounded-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line pb-3">
           <div>
             <h2
               id="sources-title"
-              className="text-base font-semibold text-ink"
+              className="text-lg font-semibold text-ink"
             >
               {dict.sourcesModal.title} (<span translate="no">{displayedCount}</span>)
             </h2>
-            <p className="mt-0.5 text-xs text-ink-subtle">{subtitle}</p>
+            <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>
           </div>
           <IconButton onClick={onClose} aria-label={dict.aria.close}>
             <X aria-hidden="true" className="h-4 w-4" />
@@ -171,7 +171,7 @@ export function SourcesModal({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center justify-center gap-2 py-12 text-xs text-ink-muted"
+            className="flex items-center justify-center gap-2 py-12 text-sm text-ink-muted"
           >
             <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
             <span>{dict.sourcesModal.loading}</span>
@@ -181,7 +181,7 @@ export function SourcesModal({
             role="alert"
             className="flex flex-col items-center justify-center gap-3 py-10 text-center"
           >
-            <p className="text-xs text-danger">{dict.sourcesModal.loadError}</p>
+            <p className="text-sm text-danger">{dict.sourcesModal.loadError}</p>
             <Button
               variant="secondary"
               density="compact"
@@ -202,10 +202,10 @@ export function SourcesModal({
                 {group.items.map((src) => {
                   const report = src.lastReport;
                   return (
-                    <div key={src.id} className="flex items-start justify-between gap-3 py-3">
+                    <div key={src.id} className="flex items-start justify-between gap-3 py-4">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span translate="no" className="text-xs font-semibold text-ink">
+                          <span translate="no" className="text-sm font-semibold text-ink">
                             {src.name}
                           </span>
                           <Badge tone="neutral">
@@ -217,14 +217,14 @@ export function SourcesModal({
                           href={src.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="mt-1 flex min-h-10 items-center text-[11px] text-ink-subtle transition-colors hover:text-tone-info-fg sm:min-h-8"
+                          className="mt-1 flex min-h-11 items-center text-xs text-ink-subtle transition-colors hover:text-tone-info-fg sm:min-h-10"
                         >
                           <span className="truncate">{src.url}</span>
                         </a>
                         {report?.error ? (
-                          <p className="mt-1 text-[11px] text-danger">{report.error}</p>
+                          <p className="mt-1 text-xs text-danger">{report.error}</p>
                         ) : null}
-                        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-ink-subtle">
+                        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-subtle">
                           {report?.durationMs !== undefined ? (
                             <span translate="no" className="font-mono">
                               {dict.sourcesModal.tookMs(report.durationMs)}

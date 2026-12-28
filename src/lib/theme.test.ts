@@ -36,14 +36,14 @@ function contrastRatio(hexA: string, hexB: string): number {
 }
 
 test("control border tokens are wired across primitive, semantic, and Tailwind theme layers", () => {
-  assert.equal(getHexToken("--mt-line-control"), "#758365");
-  assert.equal(getHexToken("--mt-dark-line-control"), "#758666");
+  assert.equal(getHexToken("--mt-line-control"), "#64748b");
+  assert.equal(getHexToken("--mt-dark-line-control"), "#64748b");
 
-  // Existing decorative border tokens remain unchanged
-  assert.equal(getHexToken("--mt-line"), "#d7dfc8");
-  assert.equal(getHexToken("--mt-line-strong"), "#adb99a");
-  assert.equal(getHexToken("--mt-dark-line"), "#3a4632");
-  assert.equal(getHexToken("--mt-dark-line-strong"), "#5b6b4e");
+  // Decorative border tokens
+  assert.equal(getHexToken("--mt-line"), "#cbd5e1");
+  assert.equal(getHexToken("--mt-line-strong"), "#94a3b8");
+  assert.equal(getHexToken("--mt-dark-line"), "#334155");
+  assert.equal(getHexToken("--mt-dark-line-strong"), "#475569");
 
   assert.match(GLOBALS_CSS, /--border-control:\s*var\(--mt-line-control\);/);
   assert.match(
@@ -64,6 +64,7 @@ test("light mode --mt-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on all fo
     "--mt-surface-inset",
     "--mt-surface-soft",
   ];
+
 
   for (const surfaceToken of surfaces) {
     const ratio = contrastRatio(control, getHexToken(surfaceToken));
@@ -123,6 +124,29 @@ test("hover border tokens step up contrast above resting control borders in both
     );
   }
 });
+
+test("light --success maps to green primitive --mt-success (#166534)", () => {
+  assert.equal(getHexToken("--mt-success"), "#166534");
+  assert.match(GLOBALS_CSS, /--success:\s*var\(--mt-success\);/);
+  // --mt-primary-deep remains violet, not repurposed as success
+  assert.equal(getHexToken("--mt-primary-deep"), "#5b21b6");
+
+  // #166534 on each light surface meets WCAG 2.2 SC 1.4.3 (>= 4.5:1)
+  const successHex = "#166534";
+  for (const surfaceToken of [
+    "--mt-surface",
+    "--mt-background",
+    "--mt-surface-inset",
+    "--mt-surface-soft",
+  ]) {
+    const ratio = contrastRatio(successHex, getHexToken(surfaceToken));
+    assert.ok(
+      ratio >= 4.5,
+      `Expected light --success (${successHex}) on ${surfaceToken} >= 4.5:1, got ${ratio.toFixed(2)}:1`
+    );
+  }
+});
+
 
 type RGB = [number, number, number];
 type RGBA = [number, number, number, number];
@@ -238,7 +262,7 @@ function withAlpha(hex: string, alpha: number): RGBA {
 }
 
 test("light and dark --signal / --on-signal tokens meet WCAG 2.2 SC 1.4.11 and SC 1.4.3", () => {
-  assert.equal(LIGHT_TOKENS["--signal"], "var(--mt-amber-deep)");
+  assert.equal(LIGHT_TOKENS["--signal"], "var(--mt-teal-deep)");
   assert.equal(LIGHT_TOKENS["--on-signal"], "var(--mt-surface)");
   assert.equal(DARK_TOKENS["--signal"], "var(--mt-dark-accent)");
   assert.equal(DARK_TOKENS["--on-signal"], "var(--mt-text)");

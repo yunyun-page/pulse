@@ -110,7 +110,7 @@ export function FeedHeader({
         draggable={false}
         className="h-7 w-7 shrink-0 sm:h-8 sm:w-8"
       />
-      <span className="text-base font-bold tracking-tight text-ink sm:text-lg">
+      <span className="text-lg font-bold tracking-tight text-ink sm:text-xl">
         Pulse
       </span>
     </Link>
@@ -118,9 +118,9 @@ export function FeedHeader({
 
   return (
     <header className="relative overflow-hidden border-b border-line bg-surface">
-      <div className="relative z-10 mx-auto max-w-feed px-4 py-2.5 sm:py-2.5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
+      <div className="relative z-10 mx-auto max-w-feed px-4 py-3 sm:py-3.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
             <div className="brand-lockup flex shrink-0 items-center gap-2 sm:gap-3">
               <YunyunHubLink label={dict.aria.yunyunHub} responsive />
               <span
@@ -161,7 +161,7 @@ export function FeedHeader({
             </nav>
             <Link
               href={`${prefix}/${domain === "hardware" ? "compute" : "ai"}/digest`}
-              className="inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-tone-info-bg sm:min-h-8"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-tone-info-bg sm:min-h-10"
             >
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{dict.digest.navLabel}</span>
@@ -232,14 +232,14 @@ export function FeedHeader({
           </div>
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] text-ink-subtle">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-ink-muted">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span>
               {dict.header.lastChecked}{" "}
               <RelativeTime
                 iso={lastSyncedAt}
                 locale={locale}
-                className="font-medium text-ink-muted"
+                className="font-medium text-ink"
               />
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -316,13 +316,13 @@ export function FeedHeader({
               </div>
             )}
           </div>
-          <span className="font-mono text-[11px] tabular-nums">
+          <span className="font-mono tabular-nums">
             {dict.header.showing}{" "}
             <strong translate="no" className="font-semibold text-ink">
               {visibleCount}
             </strong>{" "}
             {dict.header.of}{" "}
-            <span translate="no" className="font-medium text-ink-muted">
+            <span translate="no" className="font-medium text-ink">
               {filteredCount}
             </span>
             {filteredCount !== activeTotal ? (

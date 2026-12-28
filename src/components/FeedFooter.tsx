@@ -19,17 +19,17 @@ export function FeedFooter({
 }) {
   const prefix = locale === "ko" ? "/ko" : "";
   const linkClass =
-    "inline-flex min-h-10 items-center transition-colors hover:text-ink sm:min-h-8";
+    "inline-flex min-h-11 items-center text-xs transition-colors hover:text-ink sm:min-h-10";
   return (
-    <footer className="mx-auto mt-8 max-w-feed px-4 pb-6">
-      <div className="rounded-xl border border-line bg-surface-subtle/75 px-4 py-4 shadow-card dark:bg-surface">
+    <footer className="mx-auto mt-10 max-w-feed px-4 pb-8">
+      <div className="rounded-xl border border-line bg-surface-subtle/75 p-4 shadow-card sm:p-5 dark:bg-surface">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionLabel>
             {domain === "hardware"
               ? dict.footer.vendorSitesHw
               : dict.footer.vendorSitesAi}
           </SectionLabel>
-          <div className="flex flex-wrap items-center gap-x-3 text-[11px] font-medium text-ink-subtle">
+          <div className="flex flex-wrap items-center gap-x-3 font-medium text-ink-subtle">
             <Link href={`${prefix}/ai`} className={linkClass}>
               {dict.footer.aiFeed}
             </Link>
@@ -54,7 +54,7 @@ export function FeedFooter({
           </div>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-2.5 flex flex-wrap gap-2">
           {officialVendors.map((vendor) => {
             const homepage = getVendorHomepage(vendor);
             if (!homepage) return null;
@@ -68,7 +68,7 @@ export function FeedFooter({
                 title={dict.footer.homepageTitle(vendor)}
                 className={cn(
                   chipClasses(false),
-                  "inline-flex items-center gap-1 whitespace-nowrap px-3 text-[11px]"
+                  "inline-flex items-center gap-1 whitespace-nowrap px-3 text-xs"
                 )}
               >
                 {vendor}
