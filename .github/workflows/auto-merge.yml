@@ -1,0 +1,56 @@
+name: Auto Merge
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: auto-merge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge non-draft PR and trigger deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          PR_JSON=$(gh pr list --repo "$REPO" --state open --search "sha:$HEAD_SHA" --json number,isDraft,baseRefName,headRefName,mergeable --jq '.[0]')
+          if [ -z "$PR_JSON" ] || [ "$PR_JSON" = "null" ]; then
+            echo "No matching open PR found for $HEAD_SHA"
+            exit 0
+          fi
+
+          IS_DRAFT=$(echo "$PR_JSON" | jq -r '.isDraft')
+          PR_NUM=$(echo "$PR_JSON" | jq -r '.number')
+          BASE_REF=$(echo "$PR_JSON" | jq -r '.baseRefName')
+          MERGEABLE=$(echo "$PR_JSON" | jq -r '.mergeable')
+
+          if [ "$BASE_REF" != "main" ]; then
+            echo "Skipping PR #$PR_NUM (base: $BASE_REF)"
+            exit 0
+          fi
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "Skipping draft PR #$PR_NUM"
+            exit 0
+          fi
+          if [ "$MERGEABLE" != "MERGEABLE" ]; then
+            echo "Skipping PR #$PR_NUM (mergeable: $MERGEABLE)"
+            exit 0
+          fi
+
+          gh pr merge "$PR_NUM" --repo "$REPO" --squash --delete-branch
+          gh workflow run deploy.yml --repo "$REPO" --ref main
