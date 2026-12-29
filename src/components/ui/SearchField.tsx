@@ -43,7 +43,7 @@ export function SearchField({
       />
       <input
         ref={inputRef}
-        className="h-12 w-full rounded-md border border-line-control bg-canvas pl-9 pr-11 text-sm text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-accent sm:h-10"
+        className="h-11 w-full rounded-sm border border-line-control bg-surface pl-9 pr-11 text-sm text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-signal sm:h-9"
         {...props}
         value={value}
       />

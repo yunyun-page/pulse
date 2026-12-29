@@ -39,17 +39,17 @@ const CREDIBILITY: Record<
 };
 
 const CARD_CLASS =
-  "rounded-xl border border-line bg-surface p-4 shadow-card transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-raised sm:p-6";
+  "rounded-sm border border-line bg-surface p-5 shadow-card transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-raised sm:p-6";
 const BULLET_CLASS =
   "mt-4 space-y-2 text-sm leading-relaxed text-ink-muted";
 const FOOTER_CLASS =
-  "mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4";
+  "mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3.5";
 const SOURCE_LINK =
-  "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-10";
+  "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold text-accent transition-colors duration-150 hover:bg-tone-info-bg hover:text-accent-strong sm:min-h-9";
 const RUMOR_SOURCE_LINK =
-  "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-caution-fg transition-colors duration-150 hover:bg-tone-caution-bg sm:min-h-10";
+  "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold text-tone-negative-fg transition-colors duration-150 hover:bg-tone-negative-bg sm:min-h-9";
 const CORROBORATION_LINK =
-  "inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg transition-colors duration-150 hover:bg-tone-pine-bg sm:min-h-10";
+  "inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-sm px-2.5 text-xs font-semibold text-tone-pine-fg transition-colors duration-150 hover:bg-tone-pine-bg sm:min-h-9";
 
 function resolveLinkContext(
   ...candidates: Array<string | undefined>
@@ -107,14 +107,14 @@ function Headline({ item }: { item: LocalizedUpdateItem }) {
     <>
       <h2
         lang={item.fieldLangs?.headline}
-        className="mt-2.5 text-lg font-semibold leading-snug text-ink sm:text-xl"
+        className="mt-3 font-display text-xl font-semibold leading-[1.28] tracking-[-0.015em] text-ink sm:text-[1.4rem]"
       >
         {item.headline}
       </h2>
       {item.headline !== item.title ? (
         <p
           lang={item.fieldLangs?.title}
-          className="mt-1 text-xs text-ink-subtle"
+          className="mt-1.5 font-mono text-xs text-ink-subtle"
         >
           {item.title}
         </p>
@@ -142,11 +142,11 @@ function Bullets({
   return (
     <ul lang={lang} className={BULLET_CLASS}>
       {lines.map((line) => (
-        <li key={keyFor(line)} className="flex items-start gap-2">
+        <li key={keyFor(line)} className="flex items-start gap-2.5">
           <span
             aria-hidden="true"
             className={cn(
-              "mt-2 h-1.5 w-1.5 shrink-0 rounded-full",
+              "mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-none",
               tone === "accent" ? "bg-accent" : "bg-signal"
             )}
           />
@@ -177,9 +177,9 @@ export const RumorCard = memo(function RumorCard({
     <article
       data-update-id={item.id}
       tabIndex={-1}
-      className={cn(CARD_CLASS, "border-l-[3px] border-l-signal")}
+      className={cn(CARD_CLASS, "rail-signal")}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={cred.tone} className="font-mono">
             <CredIcon aria-hidden="true" className="h-3 w-3" />
@@ -191,18 +191,18 @@ export const RumorCard = memo(function RumorCard({
             <span translate="no">{item.vendor}</span>
           </Badge>
           {item.vendor !== item.sourceName ? (
-            <span translate="no" className="text-xs text-ink-subtle">
+            <span translate="no" className="font-mono text-xs text-ink-subtle">
               {item.sourceName}
             </span>
           ) : null}
-          <span aria-hidden="true" className="text-ink-subtle">
-            ·
+          <span aria-hidden="true" className="text-line-strong">
+            /
           </span>
-          <span className="text-[11px] font-medium text-tone-caution-fg">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-tone-caution-fg">
             {dict.labels.rumorTypes[rumor.rumorType]}
           </span>
-          <span aria-hidden="true" className="text-ink-subtle">
-            ·
+          <span aria-hidden="true" className="text-line-strong">
+            /
           </span>
           <span className="text-[11px] text-ink-subtle">
             {dict.labels.evidence[rumor.evidenceBasis]}
@@ -226,9 +226,9 @@ export const RumorCard = memo(function RumorCard({
         lang={item.fieldLangs?.summary}
       />
 
-      <div className="inset-panel mt-4 grid grid-cols-1 gap-2.5 rounded-lg p-4 text-xs text-ink-muted sm:grid-cols-2 sm:gap-3.5">
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-semibold text-accent">
+      <div className="mt-4 grid grid-cols-1 divide-y divide-line border border-line bg-surface-inset text-xs text-ink-muted sm:grid-cols-2 sm:divide-y-0">
+        <div className="space-y-1 p-3.5 sm:border-b sm:border-r sm:border-line">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-accent">
             {dict.cards.coreClaim}
           </p>
           <p lang={item.fieldLangs?.claim} className="leading-relaxed">
@@ -236,8 +236,8 @@ export const RumorCard = memo(function RumorCard({
           </p>
         </div>
         {rumor.impact ? (
-          <div className="space-y-0.5">
-            <p className="text-[11px] font-semibold text-accent">
+          <div className="space-y-1 p-3.5 sm:border-b sm:border-line">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-accent">
               {dict.cards.whyItMatters}
             </p>
             <p lang={item.fieldLangs?.impact} className="leading-relaxed">
@@ -245,16 +245,16 @@ export const RumorCard = memo(function RumorCard({
             </p>
           </div>
         ) : null}
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-semibold text-tone-caution-fg">
+        <div className="space-y-1 p-3.5 sm:border-r sm:border-line">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-tone-caution-fg">
             {dict.cards.evidenceBasis}
           </p>
           <p lang={item.fieldLangs?.evidenceSummary} className="leading-relaxed">
             {rumor.evidenceSummary}
           </p>
         </div>
-        <div className="space-y-0.5">
-          <p className="text-[11px] font-semibold text-tone-info-fg">
+        <div className="space-y-1 p-3.5">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-tone-info-fg">
             {dict.cards.caveat}
           </p>
           <p
@@ -288,7 +288,7 @@ export const RumorCard = memo(function RumorCard({
         <div className="flex flex-wrap items-center gap-1.5">
           {corroborations.length > 1 ? (
             <details className="group w-full sm:w-auto">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md px-2 text-xs font-semibold text-tone-pine-fg hover:bg-tone-pine-bg sm:min-h-10">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm px-2.5 text-xs font-semibold text-tone-pine-fg hover:bg-tone-pine-bg sm:min-h-9">
                 <span>{dict.cards.moreSources(corroborations.length)}</span>
                 <span aria-hidden="true" className="transition-transform group-open:rotate-180">
                   ▾
@@ -306,7 +306,7 @@ export const RumorCard = memo(function RumorCard({
                         <span
                           translate="no"
                           title={src.title}
-                          className="inline-flex min-h-11 items-center gap-1 rounded-md px-2 text-xs font-semibold text-ink-subtle sm:min-h-10"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2.5 text-xs font-semibold text-ink-subtle sm:min-h-9"
                         >
                           <span>{src.sourceName}</span>
                         </span>
@@ -367,9 +367,9 @@ export const OfficialCard = memo(function OfficialCard({
     <article
       data-update-id={item.id}
       tabIndex={-1}
-      className={cn(CARD_CLASS, "border-l-[3px] border-l-accent")}
+      className={cn(CARD_CLASS, "rail-accent")}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={IMPORTANCE_TONE[item.importance]}>
             <span translate="no">{dict.labels.importance[item.importance]}</span>
@@ -381,7 +381,7 @@ export const OfficialCard = memo(function OfficialCard({
             <span translate="no">{item.vendor}</span>
           </Badge>
           {item.vendor !== item.sourceName ? (
-            <span translate="no" className="text-xs text-ink-subtle">
+            <span translate="no" className="font-mono text-xs text-ink-subtle">
               {item.sourceName}
             </span>
           ) : null}
@@ -400,8 +400,10 @@ export const OfficialCard = memo(function OfficialCard({
       />
 
       {item.devImpact && !isGenericDevImpact(item.devImpact) ? (
-        <div className="inset-panel mt-4 rounded-lg p-4 text-xs text-ink-muted">
-          <strong className="font-semibold text-ink">{dict.cards.developerNote}: </strong>
+        <div className="inset-panel mt-4 rounded-sm px-4 py-3 text-xs text-ink-muted">
+          <strong className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-ink">
+            {dict.cards.developerNote}:{" "}
+          </strong>
           <span lang={item.fieldLangs?.devImpact}>{item.devImpact}</span>
         </div>
       ) : null}

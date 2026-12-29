@@ -16,24 +16,24 @@ export function ErrorFallback({
   reset: () => void;
 }) {
   return (
-    <main className="relative mx-auto flex max-w-feed flex-col items-start px-4 pb-16 pt-8 sm:px-6">
+    <main className="relative mx-auto flex max-w-feed flex-col items-start px-4 pb-16 pt-12 sm:px-6">
       <YunyunHubLink
         label={dict.aria.yunyunHub}
         size={28}
         className="fixed left-3 top-3 z-40"
       />
-      <div role="alert" className="surface-card w-full rounded-xl p-6 sm:p-8">
-        <h1 className="text-xl font-semibold tracking-tight text-ink">
+      <div role="alert" className="surface-card masthead-stripe w-full max-w-2xl rounded-sm p-6 sm:p-8">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
           {dict.errorPage.title}
         </h1>
         <p className="mt-2 text-sm text-ink-muted">{dict.errorPage.body}</p>
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex flex-wrap items-center gap-2.5">
           <Button variant="primary" onClick={reset}>
             {dict.errorPage.tryAgain}
           </Button>
           <Link
             href={locale === "ko" ? "/ko/ai" : "/ai"}
-            className="inline-flex min-h-12 items-center rounded-md bg-surface-subtle px-3 text-sm font-semibold text-ink ring-1 ring-line-control transition-colors hover:bg-line/50 sm:min-h-11"
+            className="inline-flex min-h-12 cursor-pointer items-center rounded-sm bg-surface-inset px-4 text-sm font-semibold text-ink ring-1 ring-line-control transition-colors hover:bg-surface-subtle sm:min-h-11"
           >
             {dict.errorPage.goAiFeed}
           </Link>

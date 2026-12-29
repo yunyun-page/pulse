@@ -20,11 +20,6 @@ interface CommandPaletteProps {
   onClose: () => void;
 }
 
-/**
- * Lightweight command palette rendered in a portal with the same focus trap
- * and sibling isolation as SourcesModal. Filters actions by substring and
- * supports ArrowUp/ArrowDown/Enter/Escape.
- */
 export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -127,7 +122,6 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
         previous.focus();
       }
     };
-    // Keep the focus-restore target captured once on mount; onClose is volatile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -146,11 +140,11 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
         aria-modal="true"
         aria-label={dict.commands.paletteTitle}
         tabIndex={-1}
-        className="surface-modal w-full max-w-xl overflow-hidden rounded-xl shadow-raised"
+        className="surface-modal masthead-stripe w-full max-w-xl overflow-hidden rounded-sm shadow-raised"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <Command aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-subtle" />
+        <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+          <Command aria-hidden="true" className="h-4 w-4 shrink-0 text-signal" />
           <input
             ref={inputRef}
             value={query}
@@ -185,7 +179,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
             aria-activedescendant={activeAction ? optionId(activeAction) : undefined}
             aria-label={dict.commands.placeholder}
             placeholder={dict.commands.placeholder}
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle"
+            className="h-11 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-subtle"
           />
           <IconButton onClick={onClose} aria-label={dict.aria.close}>
             <X aria-hidden="true" className="h-4 w-4" />
@@ -204,7 +198,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
             onMouseMove={() => {
               keyboardNavRef.current = false;
             }}
-            className="max-h-96 overflow-y-auto p-2"
+            className="max-h-96 overflow-y-auto divide-y divide-line/60 p-1"
           >
             {filtered.map((action, index) => (
               <li key={action.id}>
@@ -218,7 +212,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                   }}
                   onClick={() => runAfterClose(action.run)}
                   className={cn(
-                    "flex min-h-12 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors sm:min-h-11",
+                    "flex min-h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-sm px-3 py-2 text-left text-sm transition-colors sm:min-h-10",
                     index === activeIndex
                       ? "bg-tone-info-bg text-ink"
                       : "text-ink-muted hover:text-ink"
@@ -226,9 +220,9 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                 >
                   <span className="font-medium">{action.label}</span>
                   {action.hint ? (
-                    <span className="font-mono text-xs text-ink-subtle">
+                    <kbd className="rounded-sm border border-line-control bg-surface-inset px-1.5 py-0.5 font-mono text-[11px] text-ink-subtle">
                       {action.hint}
-                    </span>
+                    </kbd>
                   ) : null}
                 </button>
               </li>
@@ -236,7 +230,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
           </ul>
         )}
 
-        <div className="flex items-center justify-between border-t border-line px-4 py-2 text-xs text-ink-subtle">
+        <div className="flex items-center justify-between border-t border-line bg-surface-inset px-4 py-2 font-mono text-[11px] text-ink-subtle">
           <span>{dict.commands.navigateHint}</span>
           <span>{dict.commands.closeHint}</span>
         </div>

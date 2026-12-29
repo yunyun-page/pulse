@@ -35,20 +35,20 @@ function contrastRatio(hexA: string, hexB: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-test("control border tokens are wired across primitive, semantic, and Tailwind theme layers", () => {
-  assert.equal(getHexToken("--mt-line-control"), "#64748b");
-  assert.equal(getHexToken("--mt-dark-line-control"), "#64748b");
+test("Swiss Editorial control border tokens are wired across primitive, semantic, and Tailwind theme layers", () => {
+  assert.equal(getHexToken("--sw-line-control"), "#6b5858");
+  assert.equal(getHexToken("--sw-dark-line-control"), "#9e7b7f");
 
-  // Decorative border tokens
-  assert.equal(getHexToken("--mt-line"), "#cbd5e1");
-  assert.equal(getHexToken("--mt-line-strong"), "#94a3b8");
-  assert.equal(getHexToken("--mt-dark-line"), "#334155");
-  assert.equal(getHexToken("--mt-dark-line-strong"), "#475569");
+  // Decorative border tokens from MASTER.md
+  assert.equal(getHexToken("--sw-line"), "#fecaca");
+  assert.equal(getHexToken("--sw-line-strong"), "#f87171");
+  assert.equal(getHexToken("--sw-dark-line"), "#3f2a2d");
+  assert.equal(getHexToken("--sw-dark-line-strong"), "#6b4348");
 
-  assert.match(GLOBALS_CSS, /--border-control:\s*var\(--mt-line-control\);/);
+  assert.match(GLOBALS_CSS, /--border-control:\s*var\(--sw-line-control\);/);
   assert.match(
     GLOBALS_CSS,
-    /--border-control:\s*var\(--mt-dark-line-control\);/
+    /--border-control:\s*var\(--sw-dark-line-control\);/
   );
   assert.match(
     GLOBALS_CSS,
@@ -56,15 +56,14 @@ test("control border tokens are wired across primitive, semantic, and Tailwind t
   );
 });
 
-test("light mode --mt-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on all four light surfaces", () => {
-  const control = getHexToken("--mt-line-control");
+test("light mode --sw-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on all four light surfaces", () => {
+  const control = getHexToken("--sw-line-control");
   const surfaces = [
-    "--mt-surface",
-    "--mt-background",
-    "--mt-surface-inset",
-    "--mt-surface-soft",
+    "--sw-surface",
+    "--sw-background",
+    "--sw-surface-inset",
+    "--sw-surface-soft",
   ];
-
 
   for (const surfaceToken of surfaces) {
     const ratio = contrastRatio(control, getHexToken(surfaceToken));
@@ -75,13 +74,13 @@ test("light mode --mt-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on all fo
   }
 });
 
-test("dark mode --mt-dark-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on all four dark surfaces", () => {
-  const control = getHexToken("--mt-dark-line-control");
+test("dark mode --sw-dark-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on all four dark surfaces", () => {
+  const control = getHexToken("--sw-dark-line-control");
   const surfaces = [
-    "--mt-dark-canvas",
-    "--mt-dark-surface-inset",
-    "--mt-dark-surface",
-    "--mt-dark-surface-soft",
+    "--sw-dark-canvas",
+    "--sw-dark-surface-inset",
+    "--sw-dark-surface",
+    "--sw-dark-surface-soft",
   ];
 
   for (const surfaceToken of surfaces) {
@@ -94,13 +93,13 @@ test("dark mode --mt-dark-line-control meets WCAG 2.2 SC 1.4.11 (>= 3.0:1) on al
 });
 
 test("hover border tokens step up contrast above resting control borders in both themes", () => {
-  const lightControl = getHexToken("--mt-line-control");
-  const lightHover = getHexToken("--mt-ink-subtle");
+  const lightControl = getHexToken("--sw-line-control");
+  const lightHover = getHexToken("--sw-ink-subtle");
   for (const surfaceToken of [
-    "--mt-surface",
-    "--mt-background",
-    "--mt-surface-inset",
-    "--mt-surface-soft",
+    "--sw-surface",
+    "--sw-background",
+    "--sw-surface-inset",
+    "--sw-surface-soft",
   ]) {
     const surface = getHexToken(surfaceToken);
     assert.ok(
@@ -109,13 +108,13 @@ test("hover border tokens step up contrast above resting control borders in both
     );
   }
 
-  const darkControl = getHexToken("--mt-dark-line-control");
-  const darkHover = getHexToken("--mt-dark-subtle");
+  const darkControl = getHexToken("--sw-dark-line-control");
+  const darkHover = getHexToken("--sw-dark-subtle");
   for (const surfaceToken of [
-    "--mt-dark-canvas",
-    "--mt-dark-surface-inset",
-    "--mt-dark-surface",
-    "--mt-dark-surface-soft",
+    "--sw-dark-canvas",
+    "--sw-dark-surface-inset",
+    "--sw-dark-surface",
+    "--sw-dark-surface-soft",
   ]) {
     const surface = getHexToken(surfaceToken);
     assert.ok(
@@ -125,19 +124,16 @@ test("hover border tokens step up contrast above resting control borders in both
   }
 });
 
-test("light --success maps to green primitive --mt-success (#166534)", () => {
-  assert.equal(getHexToken("--mt-success"), "#166534");
-  assert.match(GLOBALS_CSS, /--success:\s*var\(--mt-success\);/);
-  // --mt-primary-deep remains violet, not repurposed as success
-  assert.equal(getHexToken("--mt-primary-deep"), "#5b21b6");
+test("light --success maps to forest green --sw-success (#14532d) meeting SC 1.4.3", () => {
+  const successHex = getHexToken("--sw-success");
+  assert.equal(successHex, "#14532d");
+  assert.match(GLOBALS_CSS, /--success:\s*var\(--sw-success\);/);
 
-  // #166534 on each light surface meets WCAG 2.2 SC 1.4.3 (>= 4.5:1)
-  const successHex = "#166534";
   for (const surfaceToken of [
-    "--mt-surface",
-    "--mt-background",
-    "--mt-surface-inset",
-    "--mt-surface-soft",
+    "--sw-surface",
+    "--sw-background",
+    "--sw-surface-inset",
+    "--sw-surface-soft",
   ]) {
     const ratio = contrastRatio(successHex, getHexToken(surfaceToken));
     assert.ok(
@@ -147,22 +143,21 @@ test("light --success maps to green primitive --mt-success (#166534)", () => {
   }
 });
 
-
 type RGB = [number, number, number];
 type RGBA = [number, number, number, number];
 
 const LIGHT_SURFACES = [
-  "--mt-surface",
-  "--mt-background",
-  "--mt-surface-inset",
-  "--mt-surface-soft",
+  "--sw-surface",
+  "--sw-background",
+  "--sw-surface-inset",
+  "--sw-surface-soft",
 ] as const;
 
 const DARK_SURFACES = [
-  "--mt-dark-canvas",
-  "--mt-dark-surface-inset",
-  "--mt-dark-surface",
-  "--mt-dark-surface-soft",
+  "--sw-dark-canvas",
+  "--sw-dark-surface-inset",
+  "--sw-dark-surface",
+  "--sw-dark-surface-soft",
 ] as const;
 
 const TONES = [
@@ -261,40 +256,60 @@ function withAlpha(hex: string, alpha: number): RGBA {
   return [r, g, b, alpha];
 }
 
-test("light and dark --signal / --on-signal tokens meet WCAG 2.2 SC 1.4.11 and SC 1.4.3", () => {
-  assert.equal(LIGHT_TOKENS["--signal"], "var(--mt-teal-deep)");
-  assert.equal(LIGHT_TOKENS["--on-signal"], "var(--mt-surface)");
-  assert.equal(DARK_TOKENS["--signal"], "var(--mt-dark-accent)");
-  assert.equal(DARK_TOKENS["--on-signal"], "var(--mt-text)");
-
+test("primary text, muted text, and subtle text meet WCAG 2.2 SC 1.4.3 (>= 4.5:1) in both themes", () => {
   for (const [theme, tokens, surfaces] of [
     ["light", LIGHT_TOKENS, LIGHT_SURFACES],
     ["dark", DARK_TOKENS, DARK_SURFACES],
   ] as const) {
-    const signal = resolveToken(tokens, "--signal");
-    const onSignal = resolveToken(tokens, "--on-signal");
+    for (const textToken of ["--text", "--text-muted", "--text-subtle"]) {
+      const textHex = resolveToken(tokens, textToken);
+      for (const surfaceToken of surfaces) {
+        const surface = resolveToken(tokens, surfaceToken);
+        const ratio = contrastRatio(textHex, surface);
+        assert.ok(
+          ratio >= 4.5,
+          `Expected ${theme} ${textToken} (${textHex}) on ${surfaceToken} (${surface}) >= 4.5:1, got ${ratio.toFixed(2)}:1`
+        );
+      }
+    }
+  }
+});
 
-    for (const surfaceToken of surfaces) {
-      const surface = resolveToken(tokens, surfaceToken);
-      const nonTextRatio = contrastRatio(signal, surface);
+test("light and dark --accent / --on-accent and --signal / --on-signal meet WCAG 2.2 SC 1.4.11 and SC 1.4.3", () => {
+  for (const [theme, tokens, surfaces] of [
+    ["light", LIGHT_TOKENS, LIGHT_SURFACES],
+    ["dark", DARK_TOKENS, DARK_SURFACES],
+  ] as const) {
+    for (const [bgToken, fgToken] of [
+      ["--accent", "--on-accent"],
+      ["--signal", "--on-signal"],
+    ] as const) {
+      const bg = resolveToken(tokens, bgToken);
+      const fg = resolveToken(tokens, fgToken);
+
+      for (const surfaceToken of surfaces) {
+        const surface = resolveToken(tokens, surfaceToken);
+        const nonTextRatio = contrastRatio(bg, surface);
+        assert.ok(
+          nonTextRatio >= 3.0,
+          `Expected ${theme} ${bgToken} (${bg}) on ${surfaceToken} (${surface}) >= 3.0:1, got ${nonTextRatio.toFixed(2)}:1`
+        );
+      }
+
+      const textRatio = contrastRatio(fg, bg);
       assert.ok(
-        nonTextRatio >= 3.0,
-        `Expected ${theme} --signal (${signal}) on ${surfaceToken} (${surface}) >= 3.0:1, got ${nonTextRatio.toFixed(2)}:1`
+        textRatio >= 4.5,
+        `Expected ${theme} ${fgToken} (${fg}) on ${bgToken} (${bg}) >= 4.5:1, got ${textRatio.toFixed(2)}:1`
       );
     }
 
-    const textRatio = contrastRatio(onSignal, signal);
+    // Signals tab count uses full-opacity --on-signal over --signal
+    const signal = resolveToken(tokens, "--signal");
+    const onSignal = resolveToken(tokens, "--on-signal");
+    const countRatio = contrastRatio(onSignal, signal);
     assert.ok(
-      textRatio >= 4.5,
-      `Expected ${theme} --on-signal (${onSignal}) on --signal (${signal}) >= 4.5:1, got ${textRatio.toFixed(2)}:1`
-    );
-
-    // Signals tab count uses opacity-90 over --signal
-    const mutedCount = compositeOver(withAlpha(onSignal, 0.9), signal);
-    const mutedCountRatio = contrastRatio(mutedCount, signal);
-    assert.ok(
-      mutedCountRatio >= 4.5,
-      `Expected ${theme} 90% opacity --on-signal count on --signal >= 4.5:1, got ${mutedCountRatio.toFixed(2)}:1`
+      countRatio >= 4.5,
+      `Expected ${theme} --on-signal count on --signal >= 4.5:1, got ${countRatio.toFixed(2)}:1`
     );
   }
 });
@@ -311,14 +326,12 @@ test("toneControlClass opaque rings and labels meet WCAG 2.2 SC 1.4.11 (>= 3.0:1
       for (const surfaceToken of surfaces) {
         const surface = resolveToken(tokens, surfaceToken);
 
-        // Opaque semantic ring (ring-tone-<tone>-fg) against the adjacent surface
         const ringRatio = contrastRatio(fg, surface);
         assert.ok(
           ringRatio >= 3.0,
           `Expected ${theme} toneControlClass(${tone}) ring (${fg}) on ${surfaceToken} (${surface}) >= 3.0:1, got ${ringRatio.toFixed(2)}:1`
         );
 
-        // Foreground label on composited translucent tone background over the surface
         const compositedBg = compositeOver(bg, surface);
         const textRatio = contrastRatio(fg, compositedBg);
         assert.ok(
@@ -343,7 +356,6 @@ test("BUTTON_VARIANT.accent and BUTTON_VARIANT.signal hover fills meet WCAG 2.2 
     for (const surfaceToken of surfaces) {
       const surface = resolveToken(tokens, surfaceToken);
 
-      // BUTTON_VARIANT.accent hover:bg-accent/20
       const accentHoverBg = compositeOver(withAlpha(accent, 0.2), surface);
       const accentHoverRatio = contrastRatio(infoFg, accentHoverBg);
       assert.ok(
@@ -351,7 +363,6 @@ test("BUTTON_VARIANT.accent and BUTTON_VARIANT.signal hover fills meet WCAG 2.2 
         `Expected ${theme} BUTTON_VARIANT.accent hover text (${infoFg}) on ${accentHoverBg} (${surfaceToken}) >= 4.5:1, got ${accentHoverRatio.toFixed(2)}:1`
       );
 
-      // BUTTON_VARIANT.signal hover:bg-signal/12
       const signalHoverBg = compositeOver(withAlpha(signal, 0.12), surface);
       const signalHoverRatio = contrastRatio(cautionFg, signalHoverBg);
       assert.ok(

@@ -149,18 +149,18 @@ export function SourcesModal({
         aria-labelledby="sources-title"
         aria-busy={status === "loading"}
         tabIndex={-1}
-        className="surface-modal max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl p-5 sm:rounded-2xl sm:p-6"
+        className="surface-modal masthead-stripe max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-t-sm p-5 sm:rounded-sm sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-line pb-3">
+        <div className="flex items-start justify-between border-b-2 border-ink pb-3.5">
           <div>
             <h2
               id="sources-title"
-              className="text-lg font-semibold text-ink"
+              className="font-display text-2xl font-bold text-ink"
             >
               {dict.sourcesModal.title} (<span translate="no">{displayedCount}</span>)
             </h2>
-            <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p>
+            <p className="mt-1 font-mono text-xs text-ink-muted">{subtitle}</p>
           </div>
           <IconButton onClick={onClose} aria-label={dict.aria.close}>
             <X aria-hidden="true" className="h-4 w-4" />
@@ -196,13 +196,15 @@ export function SourcesModal({
             { title: dict.sourcesModal.officialSources(officialSources.length), items: officialSources },
             { title: dict.sourcesModal.signalSources(rumorSources.length), items: rumorSources },
           ].map((group) => (
-            <div key={group.title} className="mt-4">
-              <SectionLabel>{group.title}</SectionLabel>
-              <div className="mt-1 divide-y divide-line">
+            <div key={group.title} className="mt-5">
+              <div className="border-b border-ink/20 pb-1.5">
+                <SectionLabel>{group.title}</SectionLabel>
+              </div>
+              <div className="divide-y divide-line">
                 {group.items.map((src) => {
                   const report = src.lastReport;
                   return (
-                    <div key={src.id} className="flex items-start justify-between gap-3 py-4">
+                    <div key={src.id} className="flex items-start justify-between gap-3 py-3.5">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span translate="no" className="text-sm font-semibold text-ink">
@@ -217,14 +219,14 @@ export function SourcesModal({
                           href={src.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="mt-1 flex min-h-11 items-center text-xs text-ink-subtle transition-colors hover:text-tone-info-fg sm:min-h-10"
+                          className="mt-1 flex min-h-11 items-center font-mono text-xs text-ink-subtle transition-colors hover:text-accent sm:min-h-8"
                         >
                           <span className="truncate">{src.url}</span>
                         </a>
                         {report?.error ? (
                           <p className="mt-1 text-xs text-danger">{report.error}</p>
                         ) : null}
-                        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-ink-subtle">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-subtle">
                           {report?.durationMs !== undefined ? (
                             <span translate="no" className="font-mono">
                               {dict.sourcesModal.tookMs(report.durationMs)}

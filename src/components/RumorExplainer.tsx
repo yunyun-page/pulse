@@ -15,7 +15,7 @@ export function RumorExplainer({
   dict: Dictionary;
 }) {
   return (
-    <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-tone-caution-ring bg-tone-caution-bg px-4 py-4 text-sm text-tone-caution-fg">
+    <div className="mb-4 flex items-start gap-3 rounded-sm border border-tone-caution-ring border-l-4 border-l-signal bg-tone-caution-bg px-4 py-3.5 text-sm text-tone-caution-fg">
       <AlertTriangle
         aria-hidden="true"
         className="mt-0.5 h-4 w-4 shrink-0 text-tone-caution-fg"
@@ -27,7 +27,7 @@ export function RumorExplainer({
             ? dict.explainer.collectsHw(rumorSourceCount)
             : dict.explainer.collectsAi(rumorSourceCount)}
         </p>
-        <p>
+        <p className="text-xs leading-relaxed">
           {dict.explainer.body}{" "}
           {evaluator.mode === "openrouter" ? (
             <span translate="no">{dict.explainer.byOpenRouter(evaluator.model)}</span>

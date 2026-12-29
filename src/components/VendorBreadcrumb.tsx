@@ -19,15 +19,15 @@ export function VendorBreadcrumb({
   const parentLabel =
     domain === "hardware" ? dict.breadcrumb.compute : dict.breadcrumb.ai;
   return (
-    <div className="surface-card mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-4 sm:px-5">
+    <div className="surface-card rail-accent mb-5 flex flex-wrap items-center justify-between gap-3 rounded-sm px-5 py-4">
       <div>
         <nav
           aria-label={dict.aria.breadcrumb}
-          className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle"
+          className="flex items-center gap-1.5 font-mono text-xs font-medium uppercase tracking-[0.04em] text-ink-subtle"
         >
           <Link
             href={parentPath}
-            className="inline-flex min-h-11 items-center transition-colors hover:text-ink sm:min-h-10"
+            className="inline-flex min-h-11 items-center transition-colors hover:text-accent sm:min-h-8"
           >
             {parentLabel}
           </Link>
@@ -38,14 +38,14 @@ export function VendorBreadcrumb({
         </nav>
         <h1
           translate="no"
-          className="mt-0.5 text-xl font-semibold tracking-tight text-ink"
+          className="mt-1 font-display text-2xl font-bold tracking-tight text-ink"
         >
           {vendor} {dict.breadcrumb.updatesSuffix}
         </h1>
       </div>
       <Link
         href={parentPath}
-        className="inline-flex min-h-11 items-center rounded-md bg-surface-subtle px-3 text-sm font-semibold text-ink ring-1 ring-line-control transition-colors hover:bg-line/50 sm:min-h-10"
+        className="inline-flex min-h-11 cursor-pointer items-center rounded-sm bg-surface-inset px-3.5 text-xs font-semibold uppercase tracking-[0.04em] text-ink ring-1 ring-line-control transition-colors hover:bg-surface-subtle sm:min-h-9"
       >
         {dict.breadcrumb.viewAll(parentLabel)}
       </Link>
