@@ -57,7 +57,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold leading-4 tabular-nums",
+        "inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] leading-4 tabular-nums",
         !wrap && "whitespace-nowrap",
         TONE_CLASS[tone],
         className
@@ -74,10 +74,13 @@ type ButtonDensity = "default" | "compact";
 
 const BUTTON_VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent hover:bg-accent-strong",
-  secondary: "bg-surface text-ink ring-1 ring-line-control hover:bg-surface-subtle hover:ring-ink-subtle",
+  secondary:
+    "bg-surface text-ink ring-1 ring-line-control hover:bg-surface-subtle hover:ring-ink-subtle",
   ghost: "text-ink-muted hover:bg-surface-subtle hover:text-ink",
-  accent: "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-fg hover:bg-accent/20",
-  signal: "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-fg hover:bg-signal/12",
+  accent:
+    "bg-tone-info-bg text-tone-info-fg ring-1 ring-tone-info-fg hover:bg-accent/20",
+  signal:
+    "bg-tone-caution-bg text-tone-caution-fg ring-1 ring-tone-caution-fg hover:bg-signal/12",
 };
 
 export function Button({
@@ -95,9 +98,10 @@ export function Button({
     <button
       type={type}
       className={cn(
+        "cursor-pointer",
         density === "compact"
-          ? "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-10"
-          : "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-11",
+          ? "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-9"
+          : "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-sm px-4 py-1.5 text-sm font-semibold transition-colors duration-150 ease-out disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-11",
         BUTTON_VARIANT[variant],
         className
       )}
@@ -118,7 +122,7 @@ export function IconButton({
     <button
       type={type}
       className={cn(
-        "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink sm:h-10 sm:w-10",
+        "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-sm text-ink-muted transition-colors duration-150 hover:bg-surface-subtle hover:text-ink sm:h-9 sm:w-9",
         className
       )}
       {...props}
@@ -151,36 +155,37 @@ export function Surface({
   );
 }
 
-/** Shared wrapper classes for a selectable pill chip (label button + optional action). */
+/** Shared wrapper classes for a selectable Swiss editorial tag chip. */
 export function chipClasses(
   selected: boolean,
   tone: "accent" | "signal" = "accent"
 ): string {
   return cn(
-    "inline-flex min-h-11 items-center rounded-full text-xs font-medium transition-colors duration-150 sm:min-h-10",
+    "inline-flex min-h-11 cursor-pointer items-center rounded-sm text-xs font-medium transition-colors duration-150 sm:min-h-9",
     selected
       ? tone === "accent"
         ? "bg-accent text-on-accent ring-1 ring-accent"
         : "bg-signal text-on-signal ring-1 ring-signal"
-      : "bg-surface text-ink-muted ring-1 ring-line-control hover:text-ink hover:ring-ink-subtle"
+      : "bg-surface text-ink-muted ring-1 ring-line-control hover:bg-surface-subtle hover:text-ink hover:ring-ink-subtle"
   );
 }
 
-/** Segmented control item — used by both links (domain/locale) and buttons (theme). */
+/** Segmented control item — used by links (domain/locale) and buttons (theme). */
 export function segmentClass(
   active: boolean,
   tone: "accent" | "signal" = "accent",
   compact = false
 ): string {
   return cn(
+    "cursor-pointer",
     compact
-      ? "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-10"
-      : "inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-semibold transition-colors duration-150 sm:min-h-10",
+      ? "inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-semibold transition-colors duration-150 sm:min-h-9"
+      : "inline-flex min-h-11 items-center gap-1.5 rounded-sm px-3 py-1 text-sm font-semibold transition-colors duration-150 sm:min-h-10",
     active
       ? tone === "accent"
-        ? "bg-accent text-on-accent shadow-card"
-        : "bg-signal text-on-signal shadow-card"
-      : "text-ink-muted hover:text-ink"
+        ? "bg-accent text-on-accent"
+        : "bg-signal text-on-signal"
+      : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
   );
 }
 
@@ -196,7 +201,7 @@ export function SectionLabel({
   return (
     <p
       className={cn(
-        "text-xs font-semibold tracking-wide text-ink-muted",
+        "font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-subtle",
         className
       )}
     >
@@ -211,11 +216,6 @@ export interface LiveStatusRegionProps
   extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "role" | "aria-live" | "aria-atomic"> {
   /** Status message announced by assistive technologies; empty string stays silent. */
   message: string;
-  /**
-   * Politeness level for assistive technology announcements:
-   * - `"polite"` renders `role="status"` + `aria-live="polite"` + `aria-atomic="true"` (WCAG ARIA22).
-   * - `"assertive"` renders `role="alert"` + `aria-live="assertive"` + `aria-atomic="true"` (WCAG ARIA19).
-   */
   politeness?: LiveStatusPoliteness;
 }
 

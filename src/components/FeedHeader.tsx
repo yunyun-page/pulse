@@ -7,6 +7,7 @@ import {
   Cpu,
   Monitor,
   Moon,
+  Newspaper,
   Pause,
   Play,
   Radio,
@@ -223,56 +224,110 @@ export function FeedHeader({
     document.cookie = `pulse-lang=${target}; path=/; max-age=31536000; samesite=lax`;
   };
 
-  // Service logo + name as one home link. Non-vendor pages have no other
-  // <h1>, so this link is wrapped in one there (vendor pages use the
-  // VendorBreadcrumb heading instead).
   const serviceBrandLink = (
     <Link
       href="/"
       translate="no"
       draggable={false}
-      className="flex shrink-0 items-center gap-2"
+      className="flex shrink-0 cursor-pointer items-center gap-2.5"
     >
       <img
         src="/pulse.svg?v=9"
         alt=""
-        width={32}
-        height={32}
+        width={30}
+        height={30}
         draggable={false}
-        className="h-7 w-7 shrink-0 sm:h-8 sm:w-8"
+        className="h-7 w-7 shrink-0"
       />
-      <span className="text-lg font-bold tracking-tight text-ink sm:text-xl">
+      <span className="font-display text-2xl font-bold leading-none tracking-[-0.025em] text-ink sm:text-[1.75rem]">
         Pulse
       </span>
     </Link>
   );
 
   return (
-    <header className="relative overflow-hidden border-b border-line bg-surface">
-      <div className="relative z-10 mx-auto max-w-feed px-4 py-3 sm:py-3.5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-            <div className="brand-lockup flex shrink-0 items-center gap-2 sm:gap-3">
+    <header className="masthead-stripe border-b border-line bg-surface">
+      {/* Top wire utility strip */}
+      <div className="border-b border-line bg-surface-inset">
+        <div className="mx-auto flex max-w-feed flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-1.5 text-[11px] sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-ink-subtle">
+            <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-[0.06em] text-ink">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  pollStatus === "error"
+                    ? "bg-danger"
+                    : pollStatus === "refreshing"
+                      ? "bg-accent motion-safe:animate-pulse"
+                      : autoRefreshPaused
+                        ? "bg-ink-subtle"
+                        : "bg-signal"
+                )}
+              />
+              <span>
+                {pollStatus === "error"
+                  ? dict.header.refreshFailed
+                  : pollStatus === "refreshing"
+                    ? dict.header.refreshing
+                    : autoRefreshPaused
+                      ? dict.header.autoRefreshPaused
+                      : dict.header.autoSync}
+              </span>
+            </span>
+            <span aria-hidden="true" className="hidden text-line-strong sm:inline">
+              |
+            </span>
+            <span>
+              {dict.header.lastChecked}{" "}
+              <RelativeTime
+                iso={lastSyncedAt}
+                locale={locale}
+                className="font-medium text-ink"
+              />
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums text-ink-subtle">
+            <span>
+              {dict.header.showing}{" "}
+              <strong translate="no" className="font-semibold text-ink">
+                {visibleCount}
+              </strong>{" "}
+              {dict.header.of}{" "}
+              <span translate="no" className="font-medium text-ink">
+                {filteredCount}
+              </span>
+              {filteredCount !== activeTotal ? (
+                <span translate="no"> {dict.header.inFeed(activeTotal)}</span>
+              ) : null}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Swiss masthead row */}
+      <div className="mx-auto max-w-feed px-4 py-3 sm:px-6 sm:py-3.5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="brand-lockup flex shrink-0 items-center gap-2.5">
               <YunyunHubLink label={dict.aria.yunyunHub} responsive />
               <span
                 aria-hidden="true"
-                className="h-4 w-px shrink-0 bg-line-strong sm:h-[18px]"
+                className="h-5 w-px shrink-0 bg-line-strong"
               />
               {initialVendor ? serviceBrandLink : <h1>{serviceBrandLink}</h1>}
             </div>
 
             <nav
               aria-label={dict.aria.feedDomain}
-              className="inset-panel inline-flex items-center rounded-full p-0.5"
+              className="inline-flex items-center border border-line-control bg-surface-inset p-0.5 rounded-sm"
             >
               <Link
                 href={`${prefix}/ai`}
                 translate="no"
                 aria-current={domain === "ai" ? "page" : undefined}
-                className={cn(
-                  segmentClass(domain === "ai", "accent", true),
-                  "rounded-full"
-                )}
+                className={segmentClass(domain === "ai", "accent", true)}
               >
                 <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>AI</span>
@@ -281,25 +336,74 @@ export function FeedHeader({
                 href={`${prefix}/compute`}
                 translate="no"
                 aria-current={domain === "hardware" ? "page" : undefined}
-                className={cn(
-                  segmentClass(domain === "hardware", "accent", true),
-                  "rounded-full"
-                )}
+                className={segmentClass(domain === "hardware", "accent", true)}
               >
                 <Cpu aria-hidden="true" className="h-3.5 w-3.5" />
                 <span>{dict.breadcrumb.compute}</span>
               </Link>
             </nav>
+
             <Link
               href={`${prefix}/${domain === "hardware" ? "compute" : "ai"}/digest`}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-xs font-semibold text-accent transition-colors hover:bg-tone-info-bg sm:min-h-10"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm border border-line-control bg-surface px-3 text-xs font-semibold text-accent transition-colors hover:bg-tone-info-bg sm:min-h-9"
             >
-              <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+              <Newspaper aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{dict.digest.navLabel}</span>
             </Link>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(onToggleAutoRefresh || onManualRefresh) && (
+              <div className="inline-flex items-center gap-1.5">
+                {onToggleAutoRefresh ? (
+                  <Button
+                    density="compact"
+                    variant="secondary"
+                    onClick={onToggleAutoRefresh}
+                    aria-label={
+                      autoRefreshPaused
+                        ? dict.header.resumeAutoRefresh
+                        : dict.header.pauseAutoRefresh
+                    }
+                    title={
+                      autoRefreshPaused
+                        ? dict.header.resumeAutoRefresh
+                        : dict.header.pauseAutoRefresh
+                    }
+                  >
+                    {autoRefreshPaused ? (
+                      <Play aria-hidden="true" className="h-3.5 w-3.5" />
+                    ) : (
+                      <Pause aria-hidden="true" className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {autoRefreshPaused
+                        ? dict.header.resume
+                        : dict.header.pause}
+                    </span>
+                  </Button>
+                ) : null}
+                {onManualRefresh ? (
+                  <Button
+                    density="compact"
+                    variant="secondary"
+                    onClick={handleManualRefresh}
+                    aria-disabled={pollStatus === "refreshing" || undefined}
+                    aria-busy={pollStatus === "refreshing" || undefined}
+                  >
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={cn(
+                        "h-3.5 w-3.5",
+                        pollStatus === "refreshing" && "motion-safe:animate-spin"
+                      )}
+                    />
+                    <span className="hidden sm:inline">{dict.header.refreshNow}</span>
+                  </Button>
+                ) : null}
+              </div>
+            )}
+
             <Button
               density="compact"
               variant="secondary"
@@ -317,7 +421,7 @@ export function FeedHeader({
             <div
               role="group"
               aria-label={dict.header.language}
-              className="inset-panel inline-flex items-center rounded-md p-0.5"
+              className="inline-flex items-center rounded-sm border border-line-control bg-surface-inset p-0.5"
             >
               <Link
                 href={localizedHref("en")}
@@ -344,7 +448,7 @@ export function FeedHeader({
             <div
               role="group"
               aria-label={dict.aria.themeMode}
-              className="inset-panel inline-flex items-center rounded-md p-0.5"
+              className="inline-flex items-center rounded-sm border border-line-control bg-surface-inset p-0.5"
             >
               {themeOptions.map(({ id, label, icon: Icon }) => (
                 <button
@@ -356,114 +460,11 @@ export function FeedHeader({
                   className={segmentClass(theme === id, "accent", true)}
                 >
                   <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>{label}</span>
+                  <span className="hidden md:inline">{label}</span>
                 </button>
               ))}
             </div>
           </div>
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-ink-muted">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span>
-              {dict.header.lastChecked}{" "}
-              <RelativeTime
-                iso={lastSyncedAt}
-                locale={locale}
-                className="font-medium text-ink"
-              />
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  pollStatus === "error"
-                    ? "bg-danger"
-                    : pollStatus === "refreshing"
-                      ? "bg-signal"
-                      : autoRefreshPaused
-                        ? "bg-ink-subtle"
-                        : "bg-success"
-                )}
-              />
-              <span>
-                {pollStatus === "error"
-                  ? dict.header.refreshFailed
-                  : pollStatus === "refreshing"
-                    ? dict.header.refreshing
-                    : autoRefreshPaused
-                      ? dict.header.autoRefreshPaused
-                      : dict.header.autoSync}
-              </span>
-            </span>
-            {(onToggleAutoRefresh || onManualRefresh) && (
-              <div className="inline-flex flex-wrap items-center gap-1.5">
-                {onToggleAutoRefresh ? (
-                  <Button
-                    density="compact"
-                    variant="secondary"
-                    onClick={onToggleAutoRefresh}
-                    aria-label={
-                      autoRefreshPaused
-                        ? dict.header.resumeAutoRefresh
-                        : dict.header.pauseAutoRefresh
-                    }
-                    title={
-                      autoRefreshPaused
-                        ? dict.header.resumeAutoRefresh
-                        : dict.header.pauseAutoRefresh
-                    }
-                  >
-                    {autoRefreshPaused ? (
-                      <Play aria-hidden="true" className="h-3.5 w-3.5" />
-                    ) : (
-                      <Pause aria-hidden="true" className="h-3.5 w-3.5" />
-                    )}
-                    <span>
-                      {autoRefreshPaused
-                        ? dict.header.resume
-                        : dict.header.pause}
-                    </span>
-                  </Button>
-                ) : null}
-                {onManualRefresh ? (
-                  <Button
-                    density="compact"
-                    variant="secondary"
-                    onClick={handleManualRefresh}
-                    aria-disabled={pollStatus === "refreshing" || undefined}
-                    aria-busy={pollStatus === "refreshing" || undefined}
-                  >
-                    <RefreshCw
-                      aria-hidden="true"
-                      className={cn(
-                        "h-3.5 w-3.5",
-                        pollStatus === "refreshing" && "motion-safe:animate-spin"
-                      )}
-                    />
-                    <span>{dict.header.refreshNow}</span>
-                  </Button>
-                ) : null}
-              </div>
-            )}
-          </div>
-          <span className="font-mono tabular-nums">
-            {dict.header.showing}{" "}
-            <strong translate="no" className="font-semibold text-ink">
-              {visibleCount}
-            </strong>{" "}
-            {dict.header.of}{" "}
-            <span translate="no" className="font-medium text-ink">
-              {filteredCount}
-            </span>
-            {filteredCount !== activeTotal ? (
-              <span translate="no" className="text-ink-subtle">
-                {" "}
-                {dict.header.inFeed(activeTotal)}
-              </span>
-            ) : null}
-          </span>
         </div>
         <LiveStatusRegion
           message={statusAnnouncement}

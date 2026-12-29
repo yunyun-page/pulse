@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import type { CSSProperties } from "react";
 import { headers } from "next/headers";
-import { Inter, JetBrains_Mono, Noto_Sans_KR } from "next/font/google";
+import {
+  IBM_Plex_Mono,
+  Newsreader,
+  Noto_Sans_KR,
+  Roboto,
+} from "next/font/google";
 import { OG_IMAGE_ALT, OG_IMAGE_PATH, SITE_NAME, SITE_URL } from "@/lib/seo";
 import {
   THEME_COLOR_DARK,
@@ -10,10 +15,18 @@ import {
 } from "@/lib/theme";
 import "./globals.css";
 
-const inter = Inter({
+const newsreader = Newsreader({
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-display",
+});
+
+const roboto = Roboto({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  display: "swap",
+  variable: "--font-body",
 });
 
 const notoSansKr = Noto_Sans_KR({
@@ -23,7 +36,7 @@ const notoSansKr = Noto_Sans_KR({
   variable: "--font-noto-sans-kr",
 });
 
-const jetbrainsMono = JetBrains_Mono({
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
   display: "swap",
@@ -103,7 +116,9 @@ const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_S
 
 const ROOT_STYLE = {
   "--app-font":
-    'var(--font-inter), var(--font-noto-sans-kr), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif',
+    'var(--font-body), var(--font-noto-sans-kr), ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif',
+  "--heading-font":
+    'var(--font-display), var(--font-noto-sans-kr), Georgia, "Times New Roman", serif',
   scrollPaddingTop: "var(--stroke-top)",
 } as CSSProperties;
 
@@ -118,7 +133,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
-      className={`${inter.variable} ${notoSansKr.variable} ${jetbrainsMono.variable}`}
+      className={`${newsreader.variable} ${roboto.variable} ${notoSansKr.variable} ${ibmPlexMono.variable}`}
       style={ROOT_STYLE}
       suppressHydrationWarning
     >

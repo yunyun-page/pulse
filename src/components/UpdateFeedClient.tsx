@@ -48,7 +48,7 @@ function ModalLoadingFallback() {
       aria-busy="true"
       className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-[10vh] backdrop-blur-sm sm:pt-[12vh]"
     >
-      <div className="surface-modal flex w-full max-w-xl items-center justify-center gap-2 rounded-xl px-6 py-6 text-sm text-ink-muted">
+      <div className="surface-modal masthead-stripe flex w-full max-w-xl items-center justify-center gap-2 rounded-sm px-6 py-6 text-sm text-ink-muted">
         <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
         <span className="sr-only">{isKorean ? "불러오는 중…" : "Loading…"}</span>
       </div>
@@ -1123,26 +1123,27 @@ export function UpdateFeedClient({
           />
         </div>
 
-        <FilterDock
-          dict={dict}
-          filters={filters}
-          actions={{
-            setAudienceFilter,
-            setMajorOnly,
-            setSubscribedOnly,
-            toggleIncludePrereleases,
-            setCredibilityFilter,
-            setRumorTypeFilter,
-            setSelectedVendor,
-            togglePinVendor,
-          }}
-          pinnedVendors={pinnedVendors}
-          hiddenPrereleaseCount={hiddenPrereleaseCount}
-          activeVendors={activeVendors}
-        />
+        <div className="mx-auto mt-5 grid max-w-feed grid-cols-1 gap-5 px-4 sm:px-6 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:items-start lg:gap-7">
+          <FilterDock
+            dict={dict}
+            filters={filters}
+            actions={{
+              setAudienceFilter,
+              setMajorOnly,
+              setSubscribedOnly,
+              toggleIncludePrereleases,
+              setCredibilityFilter,
+              setRumorTypeFilter,
+              setSelectedVendor,
+              togglePinVendor,
+            }}
+            pinnedVendors={pinnedVendors}
+            hiddenPrereleaseCount={hiddenPrereleaseCount}
+            activeVendors={activeVendors}
+          />
 
-        {/* Main Feed */}
-        <main id="main-content" tabIndex={-1} className="mx-auto mt-5 max-w-feed px-4 sm:px-6">
+          {/* Main Feed */}
+          <main id="main-content" tabIndex={-1} className="min-w-0">
           <div
             id="feed-panel"
             role="tabpanel"
@@ -1169,7 +1170,7 @@ export function UpdateFeedClient({
               <div
                 data-testid="feed-page-error"
                 className={cn(
-                  "mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-4 text-sm font-medium",
+                  "mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-sm px-4 py-4 text-sm font-medium",
                   TONE_CLASS.negative
                 )}
               >
@@ -1245,7 +1246,7 @@ export function UpdateFeedClient({
                   <div
                     data-testid="feed-load-more-error"
                     className={cn(
-                      "flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-4 text-sm font-medium",
+                      "flex flex-wrap items-center justify-between gap-3 rounded-sm px-4 py-4 text-sm font-medium",
                       TONE_CLASS.negative
                     )}
                   >
@@ -1315,6 +1316,7 @@ export function UpdateFeedClient({
             )}
           </div>
         </main>
+        </div>
 
         <FeedFooter
           domain={domain}
@@ -1364,7 +1366,7 @@ export function UpdateFeedClient({
             role={copyFeedback === "error" ? "alert" : "status"}
             data-testid="copy-link-feedback"
             className={cn(
-              "fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg px-4 py-2.5 text-sm font-medium shadow-raised",
+              "fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-sm px-4 py-2.5 text-sm font-medium shadow-raised",
               copyFeedback === "error"
                 ? TONE_CLASS.negative
                 : TONE_CLASS.positive

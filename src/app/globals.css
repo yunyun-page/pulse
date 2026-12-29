@@ -3,56 +3,60 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * P0 · Design tokens (Neural Editorial)
+ * Design tokens — Pulse Swiss Editorial Wire
+ * Source: design-system/pulse/MASTER.md (Minimalism & Swiss Style)
  * primitive → semantic → component. Components must never use raw hex values.
+ *
+ * Signature palette:
+ *   #dc2626 breaking red (signals, primary brand rule, focus ring)
+ *   #1e40af cobalt blue (official releases, links, primary CTAs)
+ *   #fef2f2 warm paper canvas     #ffffff pure newsprint card surface
+ *   #450a0a deep oxblood ink      #475569 slate muted text
+ *   #fecaca crimson hairline rule
+ *
+ * Typography: Newsreader (display/headlines) + Roboto (body/UI)
+ *             + Noto Sans KR (Korean) + IBM Plex Mono (timestamps/metrics)
  */
 
 /* Primitive layer ------------------------------------------------------- */
-/*
- * Neural Editorial signature palette:
- *   #f8fafc slate-50 background       #ffffff pure white surface
- *   #7c3aed violet-700 primary        #0e7490 cyan-700 signal
- *   #0f172a slate-900 deep ink
- * Light surfaces stay cool-white slate; primary violet carries official
- * states and cyan carries signals, while #0f172a serves as both light-mode
- * ink and the Neural Editorial dark canvas.
- */
 :root {
-  --mt-background: #f8fafc;
-  --mt-surface: #ffffff;
-  --mt-primary: #7c3aed;
-  --mt-teal-deep: #0e7490;
-  --mt-text: #0f172a;
+  /* Light editorial newsprint primitives */
+  --sw-background: #fef2f2;
+  --sw-surface: #ffffff;
+  --sw-surface-soft: #f0edf1;
+  --sw-surface-inset: #fbf5f5;
+  --sw-line: #fecaca;
+  --sw-line-strong: #f87171;
+  --sw-line-control: #6b5858;
+  --sw-text: #450a0a;
+  --sw-ink-muted: #475569;
+  --sw-ink-subtle: #5c4747;
+  --sw-primary-red: #dc2626;
+  --sw-primary-red-strong: #b91c1c;
+  --sw-cobalt: #1e40af;
+  --sw-cobalt-strong: #1e3a8a;
+  --sw-success: #14532d;
+  --sw-danger: #b91c1c;
 
-  /* Neural Editorial light derivations & accessible text/action steps */
-  --mt-surface-soft: #f1f5f9;
-  --mt-surface-inset: #eef2ff;
-  --mt-line: #cbd5e1;
-  --mt-line-strong: #94a3b8;
-  --mt-line-control: #64748b;
-  --mt-ink-muted: #334155;
-  --mt-ink-subtle: #475569;
-  --mt-primary-strong: #6d28d9;
-  --mt-primary-deep: #5b21b6;
-  --mt-success: #166534;
-  --mt-clay: #b91c1c;
-
-  /* Neural Editorial dark primitives */
-  --mt-dark-canvas: #0f172a;
-  --mt-dark-surface: #192134;
-  --mt-dark-surface-soft: #111c30;
-  --mt-dark-surface-inset: #151f35;
-  --mt-dark-line: #334155;
-  --mt-dark-line-strong: #475569;
-  --mt-dark-line-control: #64748b;
-  --mt-dark-text: #f8fafc;
-  --mt-dark-muted: #cbd5e1;
-  --mt-dark-subtle: #94a3b8;
-  --mt-dark-primary: #a78bfa;
-  --mt-dark-primary-strong: #c4b5fd;
-  --mt-dark-accent: #22d3ee;
-  --mt-dark-success: #4ade80;
-  --mt-dark-danger: #f87171;
+  /* Dark editorial desk primitives */
+  --sw-dark-canvas: #110d0e;
+  --sw-dark-surface: #1a1416;
+  --sw-dark-surface-soft: #231b1e;
+  --sw-dark-surface-inset: #161012;
+  --sw-dark-line: #3f2a2d;
+  --sw-dark-line-strong: #6b4348;
+  --sw-dark-line-control: #9e7b7f;
+  --sw-dark-text: #fef2f2;
+  --sw-dark-muted: #e2d4d6;
+  --sw-dark-subtle: #b8a3a6;
+  --sw-dark-primary-red: #f87171;
+  --sw-dark-primary-red-strong: #fca5a5;
+  --sw-dark-cobalt: #60a5fa;
+  --sw-dark-cobalt-strong: #93c5fd;
+  --sw-dark-on-cobalt: #0b1120;
+  --sw-dark-on-red: #1c0707;
+  --sw-dark-success: #4ade80;
+  --sw-dark-danger: #fca5a5;
 }
 
 /* Semantic layer · light ------------------------------------------------ */
@@ -61,123 +65,142 @@
   accent-color: var(--accent);
   scrollbar-color: var(--border-strong) var(--canvas);
 
-  --canvas: var(--mt-background);
-  --surface: var(--mt-surface);
-  --surface-subtle: var(--mt-surface-soft);
-  --surface-inset: var(--mt-surface-inset);
-  --border: var(--mt-line);
-  --border-strong: var(--mt-line-strong);
-  --border-control: var(--mt-line-control);
-  --text: var(--mt-text);
-  --text-muted: var(--mt-ink-muted);
-  --text-subtle: var(--mt-ink-subtle);
+  --canvas: var(--sw-background);
+  --surface: var(--sw-surface);
+  --surface-subtle: var(--sw-surface-soft);
+  --surface-inset: var(--sw-surface-inset);
+  --border: var(--sw-line);
+  --border-strong: var(--sw-line-strong);
+  --border-control: var(--sw-line-control);
+  --text: var(--sw-text);
+  --text-muted: var(--sw-ink-muted);
+  --text-subtle: var(--sw-ink-subtle);
 
-  --accent: var(--mt-primary);
-  --accent-strong: var(--mt-primary-strong);
-  --on-accent: var(--mt-surface);
-  --signal: var(--mt-teal-deep);
-  --on-signal: var(--mt-surface);
-  --success: var(--mt-success);
-  --danger: var(--mt-clay);
-  --focus: var(--mt-primary-strong);
+  /* Cobalt = authoritative official track / links / primary CTAs */
+  --accent: var(--sw-cobalt);
+  --accent-strong: var(--sw-cobalt-strong);
+  --on-accent: var(--sw-surface);
 
-  /* Tones: violet/indigo, amber, green, red, slate, olive, teal, cyan */
-  --tone-info-fg: #4338ca;
-  --tone-info-bg: rgba(99, 102, 241, 0.10);
-  --tone-info-ring: rgba(99, 102, 241, 0.28);
-  --tone-caution-fg: #92400e;
-  --tone-caution-bg: rgba(217, 119, 6, 0.12);
-  --tone-caution-ring: rgba(146, 64, 14, 0.28);
-  --tone-positive-fg: #166534;
-  --tone-positive-bg: rgba(22, 101, 52, 0.10);
-  --tone-positive-ring: rgba(22, 101, 52, 0.26);
+  /* Breaking Red = real-time signals / rumor wire / masthead rule */
+  --signal: var(--sw-primary-red);
+  --signal-strong: var(--sw-primary-red-strong);
+  --on-signal: var(--sw-surface);
+
+  --success: var(--sw-success);
+  --danger: var(--sw-danger);
+  --focus: var(--sw-primary-red);
+
+  /* Tones calibrated for >= 4.5:1 text & >= 3.0:1 ring on all light surfaces */
+  --tone-info-fg: #1e3a8a;
+  --tone-info-bg: rgba(30, 64, 175, 0.08);
+  --tone-info-ring: rgba(30, 64, 175, 0.28);
+  --tone-caution-fg: #7c2d12;
+  --tone-caution-bg: rgba(234, 88, 12, 0.10);
+  --tone-caution-ring: rgba(124, 45, 18, 0.30);
+  --tone-positive-fg: #14532d;
+  --tone-positive-bg: rgba(20, 83, 45, 0.09);
+  --tone-positive-ring: rgba(20, 83, 45, 0.28);
   --tone-negative-fg: #991b1b;
-  --tone-negative-bg: rgba(153, 27, 27, 0.10);
-  --tone-negative-ring: rgba(153, 27, 27, 0.26);
-  --tone-neutral-fg: #334155;
-  --tone-neutral-bg: rgba(15, 23, 42, 0.06);
-  --tone-neutral-ring: rgba(15, 23, 42, 0.16);
-  --tone-moss-fg: #3f6212;
-  --tone-moss-bg: rgba(101, 163, 13, 0.12);
-  --tone-moss-ring: rgba(63, 98, 18, 0.28);
+  --tone-negative-bg: rgba(220, 38, 38, 0.09);
+  --tone-negative-ring: rgba(153, 27, 27, 0.30);
+  --tone-neutral-fg: #3b2d2d;
+  --tone-neutral-bg: rgba(69, 10, 10, 0.05);
+  --tone-neutral-ring: rgba(69, 10, 10, 0.18);
+  --tone-moss-fg: #365314;
+  --tone-moss-bg: rgba(101, 163, 13, 0.11);
+  --tone-moss-ring: rgba(54, 83, 20, 0.28);
   --tone-pine-fg: #115e59;
-  --tone-pine-bg: rgba(17, 94, 89, 0.10);
-  --tone-pine-ring: rgba(17, 94, 89, 0.26);
-  --tone-eucalyptus-fg: #164e63;
-  --tone-eucalyptus-bg: rgba(22, 78, 99, 0.10);
-  --tone-eucalyptus-ring: rgba(22, 78, 99, 0.24);
+  --tone-pine-bg: rgba(17, 94, 89, 0.09);
+  --tone-pine-ring: rgba(17, 94, 89, 0.28);
+  --tone-eucalyptus-fg: #155e75;
+  --tone-eucalyptus-bg: rgba(21, 94, 117, 0.09);
+  --tone-eucalyptus-ring: rgba(21, 94, 117, 0.26);
 
-  --overlay: rgba(15, 23, 42, 0.52);
+  --overlay: rgba(69, 10, 10, 0.48);
 
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-raised: 0 10px 24px -14px rgba(109, 40, 217, 0.18);
-  --shadow-modal: 0 24px 48px -16px rgba(15, 23, 42, 0.28);
+  --shadow-card: 0 1px 2px rgba(69, 10, 10, 0.05);
+  --shadow-raised: 0 4px 12px -4px rgba(69, 10, 10, 0.10);
+  --shadow-modal: 0 20px 40px -12px rgba(69, 10, 10, 0.28);
 
-  --app-font: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Spacing scale (MASTER.md Density 7/10) */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4rem;
+
+  --app-font: var(--font-body), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --heading-font: var(--font-display), Georgia, "Times New Roman", serif;
   --mono-font: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --stroke-top: 9.5rem;
+  --stroke-top: 9rem;
 }
 
-/* Semantic layer · Neural Editorial Dark --------------------------------- */
+/* Semantic layer · Dark editorial desk ---------------------------------- */
 :root.dark {
   color-scheme: dark;
 
-  --canvas: var(--mt-dark-canvas);
-  --surface: var(--mt-dark-surface);
-  --surface-subtle: var(--mt-dark-surface-soft);
-  --surface-inset: var(--mt-dark-surface-inset);
-  --border: var(--mt-dark-line);
-  --border-strong: var(--mt-dark-line-strong);
-  --border-control: var(--mt-dark-line-control);
-  --text: var(--mt-dark-text);
-  --text-muted: var(--mt-dark-muted);
-  --text-subtle: var(--mt-dark-subtle);
+  --canvas: var(--sw-dark-canvas);
+  --surface: var(--sw-dark-surface);
+  --surface-subtle: var(--sw-dark-surface-soft);
+  --surface-inset: var(--sw-dark-surface-inset);
+  --border: var(--sw-dark-line);
+  --border-strong: var(--sw-dark-line-strong);
+  --border-control: var(--sw-dark-line-control);
+  --text: var(--sw-dark-text);
+  --text-muted: var(--sw-dark-muted);
+  --text-subtle: var(--sw-dark-subtle);
 
-  --accent: var(--mt-dark-primary);
-  --accent-strong: var(--mt-dark-primary-strong);
-  --on-accent: var(--mt-text);
-  --signal: var(--mt-dark-accent);
-  --on-signal: var(--mt-text);
-  --success: var(--mt-dark-success);
-  --danger: var(--mt-dark-danger);
-  --focus: var(--mt-dark-primary-strong);
+  --accent: var(--sw-dark-cobalt);
+  --accent-strong: var(--sw-dark-cobalt-strong);
+  --on-accent: var(--sw-dark-on-cobalt);
 
-  /* Tones: violet/indigo, amber, green, red, slate, lime, teal, cyan */
-  --tone-info-fg: #a5b4fc;
-  --tone-info-bg: rgba(99, 102, 241, 0.14);
-  --tone-info-ring: rgba(165, 180, 252, 0.32);
-  --tone-caution-fg: #fcd34d;
-  --tone-caution-bg: rgba(252, 211, 77, 0.12);
-  --tone-caution-ring: rgba(252, 211, 77, 0.30);
-  --tone-positive-fg: #4ade80;
+  --signal: var(--sw-dark-primary-red);
+  --signal-strong: var(--sw-dark-primary-red-strong);
+  --on-signal: var(--sw-dark-on-red);
+
+  --success: var(--sw-dark-success);
+  --danger: var(--sw-dark-danger);
+  --focus: var(--sw-dark-primary-red);
+
+  /* Dark tones calibrated for >= 4.5:1 text & >= 3.0:1 ring on all dark surfaces */
+  --tone-info-fg: #93c5fd;
+  --tone-info-bg: rgba(96, 165, 250, 0.14);
+  --tone-info-ring: rgba(147, 197, 253, 0.34);
+  --tone-caution-fg: #fdba74;
+  --tone-caution-bg: rgba(251, 146, 60, 0.13);
+  --tone-caution-ring: rgba(253, 186, 116, 0.34);
+  --tone-positive-fg: #86efac;
   --tone-positive-bg: rgba(74, 222, 128, 0.12);
-  --tone-positive-ring: rgba(74, 222, 128, 0.28);
+  --tone-positive-ring: rgba(134, 239, 172, 0.32);
   --tone-negative-fg: #fca5a5;
   --tone-negative-bg: rgba(248, 113, 113, 0.14);
-  --tone-negative-ring: rgba(252, 165, 165, 0.30);
-  --tone-neutral-fg: #94a3b8;
-  --tone-neutral-bg: rgba(248, 250, 252, 0.07);
-  --tone-neutral-ring: rgba(248, 250, 252, 0.16);
+  --tone-negative-ring: rgba(252, 165, 165, 0.34);
+  --tone-neutral-fg: #d6c5c8;
+  --tone-neutral-bg: rgba(254, 242, 242, 0.08);
+  --tone-neutral-ring: rgba(254, 242, 242, 0.20);
   --tone-moss-fg: #bef264;
   --tone-moss-bg: rgba(190, 242, 100, 0.12);
-  --tone-moss-ring: rgba(190, 242, 100, 0.28);
+  --tone-moss-ring: rgba(190, 242, 100, 0.30);
   --tone-pine-fg: #5eead4;
   --tone-pine-bg: rgba(94, 234, 212, 0.12);
-  --tone-pine-ring: rgba(94, 234, 212, 0.28);
-  --tone-eucalyptus-fg: #67e8f9;
-  --tone-eucalyptus-bg: rgba(103, 232, 249, 0.12);
-  --tone-eucalyptus-ring: rgba(103, 232, 249, 0.26);
+  --tone-pine-ring: rgba(94, 234, 212, 0.30);
+  --tone-eucalyptus-fg: #7dd3fc;
+  --tone-eucalyptus-bg: rgba(125, 211, 252, 0.12);
+  --tone-eucalyptus-ring: rgba(125, 211, 252, 0.30);
 
-  --overlay: rgba(2, 6, 23, 0.76);
+  --overlay: rgba(8, 5, 6, 0.78);
 
-  --shadow-card: 0 1px 2px rgba(2, 6, 23, 0.36);
-  --shadow-raised: 0 12px 28px -16px rgba(167, 139, 250, 0.20);
-  --shadow-modal: 0 24px 48px -16px rgba(2, 6, 23, 0.72);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.38);
+  --shadow-raised: 0 6px 16px -6px rgba(0, 0, 0, 0.55);
+  --shadow-modal: 0 24px 48px -12px rgba(0, 0, 0, 0.78);
 }
 
 /* Tailwind theme bridge ------------------------------------------------- */
 @theme inline {
   --font-sans: var(--app-font);
+  --font-display: var(--heading-font);
   --font-mono: var(--mono-font);
 
   --color-canvas: var(--canvas);
@@ -194,13 +217,14 @@
   --color-accent-strong: var(--accent-strong);
   --color-on-accent: var(--on-accent);
   --color-signal: var(--signal);
+  --color-signal-strong: var(--signal-strong);
   --color-on-signal: var(--on-signal);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-focus: var(--focus);
   --color-overlay: var(--overlay);
 
-  --container-feed: 1080px;
+  --container-feed: 1280px;
 
   --color-tone-info-fg: var(--tone-info-fg);
   --color-tone-info-bg: var(--tone-info-bg);
@@ -227,13 +251,14 @@
   --color-tone-eucalyptus-bg: var(--tone-eucalyptus-bg);
   --color-tone-eucalyptus-ring: var(--tone-eucalyptus-ring);
 
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 24px;
+  /* Crisp Swiss editorial geometry */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
 }
 
-/* Component layer ------------------------------------------------------- */
+/* Base layer ------------------------------------------------------------ */
 @layer base {
   :lang(ko) {
     word-break: keep-all;
@@ -255,8 +280,16 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--heading-font);
+    text-wrap: balance;
+  }
 }
 
+/* Component layer ------------------------------------------------------- */
 @layer components {
   .surface-card {
     background-color: var(--surface);
@@ -265,14 +298,9 @@
   }
 
   .surface-dock {
-    background-color: var(--surface-subtle);
+    background-color: var(--surface);
     border: 1px solid var(--border);
     box-shadow: var(--shadow-card);
-  }
-
-  :root.dark .surface-dock {
-    background-color: var(--surface);
-    border-color: var(--border);
   }
 
   .inset-panel {
@@ -280,7 +308,6 @@
     border: 1px solid var(--border);
   }
 
-  /* Brand lockup: no text selection / image drag on hub + service logos */
   .brand-lockup,
   .brand-lockup a,
   .brand-lockup img {
@@ -300,15 +327,19 @@
   }
 
   .rail-accent {
-    border-left: 3px solid var(--accent);
+    border-left: 4px solid var(--accent);
   }
 
   .rail-signal {
-    border-left: 3px solid var(--signal);
+    border-left: 4px solid var(--signal);
   }
 
-  .hairline {
+  .swiss-rule {
     border-color: var(--border);
+  }
+
+  .masthead-stripe {
+    border-top: 3px solid var(--signal);
   }
 }
 

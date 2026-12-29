@@ -59,9 +59,9 @@ export function UpdateBanner({
       onFocusCapture={handleFocusCapture}
       className="fixed bottom-24 left-1/2 z-40 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 sm:bottom-6"
     >
-      <div className="surface-modal flex items-center justify-between gap-3 rounded-xl px-4 py-4 sm:px-5">
+      <div className="surface-modal rail-signal flex items-center justify-between gap-3 rounded-sm px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-start gap-2.5">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-tone-info-bg text-tone-info-fg">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-tone-negative-bg text-tone-negative-fg">
             <RefreshCw aria-hidden="true" className="h-4 w-4" />
           </span>
           <div className="min-w-0">
@@ -75,8 +75,8 @@ export function UpdateBanner({
         <div className="flex shrink-0 items-center gap-1">
           <Button
             variant="primary"
+            density="compact"
             onClick={() => window.location.reload()}
-            className="min-h-11 sm:min-h-10"
           >
             <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
             <span>{dict.banner.refresh}</span>
