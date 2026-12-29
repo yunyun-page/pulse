@@ -25,14 +25,15 @@ export const ko: Dictionary = {
     themeDark: "다크",
     themeTitle: (label) => `테마: ${label}`,
     lastChecked: "마지막 확인:",
-    autoSync: "30분 자동 동기화 · 5분 자동 새로고침",
-    autoRefreshPaused: "30분 자동 동기화 · 자동 새로고침 일시정지됨",
+    autoSync: "매시간 자동 동기화 · 5분 자동 새로고침",
+    autoRefreshPaused: "매시간 자동 동기화 · 자동 새로고침 일시정지됨",
     pauseAutoRefresh: "자동 새로고침 일시정지",
     resumeAutoRefresh: "자동 새로고침 재개",
     pause: "일시정지",
     resume: "재개",
     refreshNow: "지금 새로고침",
     refreshing: "새로고침 중…",
+    refreshComplete: "피드를 새로고침했습니다.",
     refreshFailed: "새로고침 실패 · 마지막으로 불러온 업데이트를 표시 중",
     showing: "표시 중",
     of: "/",
@@ -139,16 +140,21 @@ export const ko: Dictionary = {
   empty: {
     noOfficialYet: "아직 수집된 공식 업데이트가 없습니다.",
     noSignalsYet: "아직 수집된 시그널이 없습니다.",
-    noMatch: "활성 필터와 일치하는 항목이 없습니다.",
-    collectedAuto: "업데이트는 30분마다 자동으로 수집됩니다.",
+    noMatch: "일치하는 업데이트가 없습니다.",
+    collectedAuto: "업데이트는 매시간 자동으로 수집됩니다.",
     resetHint: "필터를 초기화하거나 다른 검색어를 시도해 보세요.",
     resetFilters: "필터 초기화",
     noResultsFor: (query) => `“${query}”에 대한 결과가 없습니다`,
   },
   status: {
-    resultsCount: (count) => `${count}개의 업데이트가 필터와 일치합니다.`,
+    resultsCount: (count) =>
+      count === 0
+        ? "일치하는 업데이트가 없습니다."
+        : `${count}개의 업데이트가 필터와 일치합니다.`,
     searchResultsCount: (count, query) =>
-      `“${query}”에 대한 업데이트 ${count}개를 찾았습니다.`,
+      count === 0
+        ? `“${query}”에 일치하는 업데이트가 없습니다.`
+        : `“${query}”에 대한 업데이트 ${count}개를 찾았습니다.`,
     loadingMore: "업데이트를 더 불러오는 중…",
     loadedMore: (added, shown, total) =>
       `업데이트 ${added}개를 추가로 불러왔습니다. 전체 ${total}개 중 ${shown}개 표시 중.`,
@@ -192,6 +198,7 @@ export const ko: Dictionary = {
       palette: "Ctrl/⌘ + K — 커맨드 팔레트",
       tracks: "1 / 2 — 공식 / 시그널",
       refresh: "R — 지금 새로고침",
+      pause: "P — 자동 새로고침 일시정지 / 재개",
     },
   },
   digest: {

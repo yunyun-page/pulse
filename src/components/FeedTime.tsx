@@ -220,6 +220,7 @@ export function RelativeTime({
 }) {
   const shared = useContext(RelativeTimeContext);
   const [ownNowMs, setOwnNowMs] = useState<number>(() => Date.now());
+  const [expanded, setExpanded] = useState(false);
   const hasProvider = shared !== null;
   useEffect(() => {
     if (hasProvider) return undefined;
@@ -241,14 +242,52 @@ export function RelativeTime({
       </span>
     );
   }
+  const relative = formatRelativeTime(iso, nowMs, resolvedLocale, resolvedTimeLabels);
+  const isValidDate = !Number.isNaN(new Date(iso).getTime());
+  if (!isValidDate || !absolute) {
+    return (
+      <time
+        dateTime={iso}
+        title={absolute ?? undefined}
+        suppressHydrationWarning
+        className={className}
+      >
+        {relative}
+      </time>
+    );
+  }
   return (
-    <time
-      dateTime={iso}
-      title={absolute ?? undefined}
-      suppressHydrationWarning
-      className={className}
+    <button
+      type="button"
+      onClick={() => setExpanded((prev) => !prev)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && expanded) {
+          event.stopPropagation();
+          setExpanded(false);
+        }
+      }}
+      aria-expanded={expanded}
+      className={[
+        "inline cursor-pointer rounded-sm text-left underline decoration-dotted decoration-line-strong underline-offset-2 transition-colors hover:text-ink",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
-      {formatRelativeTime(iso, nowMs, resolvedLocale, resolvedTimeLabels)}
-    </time>
+      <time
+        dateTime={iso}
+        title={absolute}
+        suppressHydrationWarning
+      >
+        {relative}
+      </time>
+      <span
+        suppressHydrationWarning
+        className={expanded ? undefined : "sr-only"}
+      >
+        {" "}
+        ({absolute})
+      </span>
+    </button>
   );
 }

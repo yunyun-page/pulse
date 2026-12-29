@@ -34,7 +34,17 @@ export const INITIAL_CHROME_SCROLL_STATE: ChromeScrollState = {
 };
 
 const FOCUS_SCROLL_SUPPRESSION_MS = 600;
-const MANUAL_SCROLL_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const MANUAL_SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+  "Space",
+]);
 
 function isTargetInsideChrome(
   target: EventTarget | null,
@@ -48,6 +58,20 @@ function isTargetInsideChrome(
   return typeof maybeEl.closest === "function"
     ? maybeEl.closest(".top-chrome") !== null
     : false;
+}
+
+function setChromeInert(chromeEl: HTMLElement | null, inert: boolean): void {
+  if (!chromeEl) return;
+  if (chromeEl.inert !== inert) {
+    chromeEl.inert = inert;
+  }
+  if (inert) {
+    if (chromeEl.getAttribute("inert") === null) {
+      chromeEl.setAttribute("inert", "");
+    }
+  } else if (chromeEl.getAttribute("inert") !== null) {
+    chromeEl.removeAttribute("inert");
+  }
 }
 
 function isFocusVisibleTarget(target: EventTarget | null): boolean {
@@ -128,7 +152,10 @@ export function useScrollDirectionReveal({
   const scrollStateRef = useRef<ChromeScrollState>(INITIAL_CHROME_SCROLL_STATE);
   const chromeRefRef = useRef(chromeRef);
   chromeRefRef.current = chromeRef;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
 
+  const [focusPinned, setFocusPinned] = useState(false);
   const [chromeState, setChromeState] = useState<{
     visible: boolean;
     elevated: boolean;
@@ -138,10 +165,46 @@ export function useScrollDirectionReveal({
   });
 
   useEffect(() => {
+    const visibleNow = pinned || focusPinned || chromeState.visible;
+    setChromeInert(chromeRefRef.current?.current ?? null, !visibleNow);
+  });
+
+  useEffect(() => {
     let rafId: number | null = null;
     let suppressRevealUntil = 0;
     let lastKeyboardNavAt = 0;
     let lastPointerAt = 0;
+    let disposed = false;
+    let focusPinnedLocal = isTargetInsideChrome(
+      document.activeElement,
+      chromeRefRef.current?.current ?? null
+    );
+    const motionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(REDUCED_MOTION_QUERY)
+        : null;
+    let reducedMotion = motionQuery?.matches ?? false;
+    let managedChrome: HTMLElement | null = null;
+    let savedInlineTransition: string | null = null;
+
+    const syncChromePresentation = (effectiveVisible: boolean) => {
+      const chromeEl = chromeRefRef.current?.current ?? null;
+      if (chromeEl) managedChrome = chromeEl;
+      setChromeInert(chromeEl, !effectiveVisible);
+      if (chromeEl) {
+        if (reducedMotion) {
+          if (savedInlineTransition === null) {
+            savedInlineTransition = chromeEl.style.transition || "";
+          }
+          if (chromeEl.style.transition !== "none") {
+            chromeEl.style.transition = "none";
+          }
+        } else if (savedInlineTransition !== null) {
+          chromeEl.style.transition = savedInlineTransition;
+          savedInlineTransition = null;
+        }
+      }
+    };
 
     const armFocusSuppression = () => {
       suppressRevealUntil = Date.now() + FOCUS_SCROLL_SUPPRESSION_MS;
@@ -160,10 +223,25 @@ export function useScrollDirectionReveal({
       }
     };
 
+    const applyFocusPinned = (nextFocusPinned: boolean) => {
+      focusPinnedLocal = nextFocusPinned;
+      setFocusPinned((current) =>
+        current === nextFocusPinned ? current : nextFocusPinned
+      );
+      syncChromePresentation(
+        pinnedRef.current || focusPinnedLocal || scrollStateRef.current.visible
+      );
+    };
+
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
       const chromeEl = chromeRefRef.current?.current ?? null;
-      if (isTargetInsideChrome(target, chromeEl)) {
+      const inside = isTargetInsideChrome(target, chromeEl);
+      applyFocusPinned(
+        inside ||
+          isTargetInsideChrome(document.activeElement, chromeEl)
+      );
+      if (inside) {
         clearFocusSuppression();
         return;
       }
@@ -180,6 +258,20 @@ export function useScrollDirectionReveal({
       }
     };
 
+    const onFocusOut = (event: FocusEvent) => {
+      const chromeEl = chromeRefRef.current?.current ?? null;
+      if (isTargetInsideChrome(event.relatedTarget, chromeEl)) return;
+      queueMicrotask(() => {
+        if (disposed) return;
+        applyFocusPinned(
+          isTargetInsideChrome(
+            document.activeElement,
+            chromeRefRef.current?.current ?? null
+          )
+        );
+      });
+    };
+
     const onPointerOrWheel = () => {
       lastPointerAt = Date.now();
       clearFocusSuppression();
@@ -190,9 +282,12 @@ export function useScrollDirectionReveal({
       const scrollY = window.scrollY ?? window.pageYOffset ?? 0;
       const prev = scrollStateRef.current;
       const suppressUpwardReveal = Date.now() < suppressRevealUntil;
-      const next = resolveChromeVisibility(prev, scrollY, {
+      let next = resolveChromeVisibility(prev, scrollY, {
         suppressUpwardReveal,
       });
+      if (reducedMotion) {
+        next = { ...next, visible: true, direction: "none" };
+      }
       scrollStateRef.current = next;
       if (prev.visible !== next.visible || prev.elevated !== next.elevated) {
         setChromeState((current) =>
@@ -201,6 +296,47 @@ export function useScrollDirectionReveal({
             : { visible: next.visible, elevated: next.elevated }
         );
       }
+      const activeInside = isTargetInsideChrome(
+        document.activeElement,
+        chromeRefRef.current?.current ?? null
+      );
+      if (activeInside !== focusPinnedLocal) {
+        focusPinnedLocal = activeInside;
+        setFocusPinned(activeInside);
+      }
+      syncChromePresentation(
+        reducedMotion || pinnedRef.current || focusPinnedLocal || next.visible
+      );
+    };
+
+    const onMotionChange = (event: MediaQueryListEvent) => {
+      reducedMotion = event?.matches ?? motionQuery?.matches ?? false;
+      const scrollY = window.scrollY ?? window.pageYOffset ?? 0;
+      if (reducedMotion) {
+        scrollStateRef.current = {
+          ...scrollStateRef.current,
+          visible: true,
+          lastY: scrollY,
+          anchorY: scrollY,
+          direction: "none",
+        };
+        setChromeState((current) =>
+          current.visible ? current : { ...current, visible: true }
+        );
+      } else {
+        scrollStateRef.current = {
+          ...scrollStateRef.current,
+          lastY: scrollY,
+          anchorY: scrollY,
+          direction: "none",
+        };
+      }
+      syncChromePresentation(
+        reducedMotion ||
+          pinnedRef.current ||
+          focusPinnedLocal ||
+          scrollStateRef.current.visible
+      );
     };
 
     const onScroll = () => {
@@ -209,27 +345,50 @@ export function useScrollDirectionReveal({
     };
 
     update();
+    if (motionQuery) {
+      if (typeof motionQuery.addEventListener === "function") {
+        motionQuery.addEventListener("change", onMotionChange);
+      } else if (typeof motionQuery.addListener === "function") {
+        motionQuery.addListener(onMotionChange);
+      }
+    }
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("wheel", onPointerOrWheel, { passive: true });
     window.addEventListener("touchstart", onPointerOrWheel, { passive: true });
     window.addEventListener("pointerdown", onPointerOrWheel, { passive: true });
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("focusin", onFocusIn, true);
+    document.addEventListener("focusout", onFocusOut, true);
     return () => {
+      disposed = true;
+      if (motionQuery) {
+        if (typeof motionQuery.removeEventListener === "function") {
+          motionQuery.removeEventListener("change", onMotionChange);
+        } else if (typeof motionQuery.removeListener === "function") {
+          motionQuery.removeListener(onMotionChange);
+        }
+      }
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("wheel", onPointerOrWheel);
       window.removeEventListener("touchstart", onPointerOrWheel);
       window.removeEventListener("pointerdown", onPointerOrWheel);
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("focusin", onFocusIn, true);
+      document.removeEventListener("focusout", onFocusOut, true);
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
+      }
+      if (managedChrome) {
+        if (savedInlineTransition !== null) {
+          managedChrome.style.transition = savedInlineTransition;
+        }
+        setChromeInert(managedChrome, false);
       }
     };
   }, []);
 
   return {
-    visible: pinned || chromeState.visible,
+    visible: pinned || focusPinned || chromeState.visible,
     elevated: chromeState.elevated,
   };
 }
