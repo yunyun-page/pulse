@@ -14,7 +14,11 @@ interface VendorPageProps {
 
 export async function generateMetadata({ params }: VendorPageProps): Promise<Metadata> {
   const { vendor: slug } = await params;
-  return buildVendorMetadata(findVendorHubBySlug("ai", slug), "ko");
+  const hub = findVendorHubBySlug("ai", slug);
+  if (!hub) {
+    notFound();
+  }
+  return buildVendorMetadata(hub, "ko");
 }
 
 export default async function AiVendorPageKo({
