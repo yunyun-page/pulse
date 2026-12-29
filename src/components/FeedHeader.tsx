@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { RelativeTime } from "./FeedTime";
 import { YunyunHubLink } from "./YunyunHubLink";
-import { Button, cn, segmentClass } from "./ui";
+import { Button, LiveStatusRegion, cn, segmentClass } from "./ui";
 import { getDomainRoutePrefix } from "@/lib/vendors";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
@@ -71,6 +71,137 @@ export function FeedHeader({
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
+
+  const [statusAnnouncement, setStatusAnnouncement] = useState("");
+  const prevPollStatusRef = useRef<PollStatus>(pollStatus);
+  const prevPausedRef = useRef(autoRefreshPaused);
+  const prevCountsRef = useRef({ visibleCount, filteredCount, activeTotal });
+  const hadPollErrorRef = useRef(pollStatus === "error");
+  const manualRefreshPendingRef = useRef(false);
+  const lastAnnouncementRef = useRef("");
+  const announcementRafRef = useRef<number | null>(null);
+
+  const announceStatus = useCallback((nextMessage: string) => {
+    if (
+      announcementRafRef.current !== null &&
+      typeof window !== "undefined" &&
+      typeof window.cancelAnimationFrame === "function"
+    ) {
+      window.cancelAnimationFrame(announcementRafRef.current);
+      announcementRafRef.current = null;
+    }
+    if (!nextMessage) return;
+    if (
+      lastAnnouncementRef.current === nextMessage &&
+      typeof window !== "undefined" &&
+      typeof window.requestAnimationFrame === "function"
+    ) {
+      setStatusAnnouncement("");
+      announcementRafRef.current = window.requestAnimationFrame(() => {
+        announcementRafRef.current = null;
+        lastAnnouncementRef.current = nextMessage;
+        setStatusAnnouncement(nextMessage);
+      });
+      return;
+    }
+    lastAnnouncementRef.current = nextMessage;
+    setStatusAnnouncement(nextMessage);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (
+        announcementRafRef.current !== null &&
+        typeof window !== "undefined" &&
+        typeof window.cancelAnimationFrame === "function"
+      ) {
+        window.cancelAnimationFrame(announcementRafRef.current);
+      }
+    };
+  }, []);
+
+  const showingSummary =
+    filteredCount !== activeTotal
+      ? `${dict.header.showing} ${visibleCount} ${dict.header.of} ${filteredCount} ${dict.header.inFeed(activeTotal)}`
+      : `${dict.header.showing} ${visibleCount} ${dict.header.of} ${filteredCount}`;
+
+  // Arbitrate poll status, manual refresh results, and showing X of Y into a
+  // single atomic role="status" live region so announcements never compete.
+  useEffect(() => {
+    const prevPollStatus = prevPollStatusRef.current;
+    const prevPaused = prevPausedRef.current;
+    const prevCounts = prevCountsRef.current;
+
+    const pollChanged = prevPollStatus !== pollStatus;
+    const pausedChanged = prevPaused !== autoRefreshPaused;
+    const countsChanged =
+      prevCounts.visibleCount !== visibleCount ||
+      prevCounts.filteredCount !== filteredCount ||
+      prevCounts.activeTotal !== activeTotal;
+
+    prevPollStatusRef.current = pollStatus;
+    prevPausedRef.current = autoRefreshPaused;
+    prevCountsRef.current = { visibleCount, filteredCount, activeTotal };
+
+    let nextMessage = "";
+
+    if (pollChanged && pollStatus === "error") {
+      hadPollErrorRef.current = true;
+      manualRefreshPendingRef.current = false;
+      nextMessage = dict.header.refreshFailed;
+    } else if (
+      pollChanged &&
+      prevPollStatus === "refreshing" &&
+      pollStatus === "fresh" &&
+      manualRefreshPendingRef.current
+    ) {
+      manualRefreshPendingRef.current = false;
+      const recoveredFromError = hadPollErrorRef.current;
+      hadPollErrorRef.current = false;
+      nextMessage = recoveredFromError
+        ? `${dict.status.refreshRecovered} ${showingSummary}`
+        : `${dict.header.refreshComplete} ${showingSummary}`;
+    } else if (
+      pollChanged &&
+      pollStatus === "refreshing" &&
+      manualRefreshPendingRef.current
+    ) {
+      nextMessage = dict.header.refreshing;
+    } else if (
+      pollChanged &&
+      pollStatus === "fresh" &&
+      hadPollErrorRef.current
+    ) {
+      hadPollErrorRef.current = false;
+      nextMessage = dict.status.refreshRecovered;
+    } else if (pausedChanged) {
+      nextMessage = autoRefreshPaused
+        ? dict.header.autoRefreshPaused
+        : dict.header.autoSync;
+    } else if (countsChanged) {
+      nextMessage = showingSummary;
+    }
+
+    if (nextMessage) {
+      announceStatus(nextMessage);
+    }
+  }, [
+    pollStatus,
+    autoRefreshPaused,
+    visibleCount,
+    filteredCount,
+    activeTotal,
+    showingSummary,
+    dict,
+    announceStatus,
+  ]);
+
+  const handleManualRefresh = () => {
+    if (!onManualRefresh || pollStatus === "refreshing") return;
+    manualRefreshPendingRef.current = true;
+    onManualRefresh();
+  };
+
   const prefix = locale === "ko" ? "/ko" : "";
 
   const themeOptions = [
@@ -300,8 +431,9 @@ export function FeedHeader({
                   <Button
                     density="compact"
                     variant="secondary"
-                    onClick={onManualRefresh}
-                    disabled={pollStatus === "refreshing"}
+                    onClick={handleManualRefresh}
+                    aria-disabled={pollStatus === "refreshing" || undefined}
+                    aria-busy={pollStatus === "refreshing" || undefined}
                   >
                     <RefreshCw
                       aria-hidden="true"
@@ -333,6 +465,11 @@ export function FeedHeader({
             ) : null}
           </span>
         </div>
+        <LiveStatusRegion
+          message={statusAnnouncement}
+          politeness="polite"
+          data-testid="feed-header-status"
+        />
       </div>
     </header>
   );
