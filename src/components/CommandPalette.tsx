@@ -28,12 +28,24 @@ interface CommandPaletteProps {
 export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const keyboardNavRef = useRef(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
 
   const idPrefix = useId();
   const listboxId = `${idPrefix}-listbox`;
   const optionId = (action: CommandAction) => `${idPrefix}-option-${action.id}`;
+
+  const runAfterClose = (run: () => void) => {
+    onCloseRef.current();
+    if (typeof queueMicrotask === "function") {
+      queueMicrotask(run);
+    } else {
+      run();
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -46,8 +58,19 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
   }, [actions, query]);
 
   useEffect(() => {
+    keyboardNavRef.current = false;
     setActiveIndex(0);
   }, [query]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const activeAction = filtered[activeIndex];
+    if (!activeAction) return;
+    const active = document.getElementById(`${idPrefix}-option-${activeAction.id}`);
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex, filtered, idPrefix]);
 
   useEffect(() => {
     const modal = panelRef.current;
@@ -67,7 +90,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key === "Tab") {
@@ -97,9 +120,16 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
       restoreSiblings();
-      previous?.focus();
+      if (
+        previous &&
+        (typeof previous.isConnected !== "boolean" || previous.isConnected)
+      ) {
+        previous.focus();
+      }
     };
-  }, [onClose]);
+    // Keep the focus-restore target captured once on mount; onClose is volatile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (typeof document === "undefined") return null;
 
@@ -128,11 +158,13 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
+                keyboardNavRef.current = true;
                 setActiveIndex((index) =>
                   filtered.length === 0 ? 0 : (index + 1) % filtered.length
                 );
               } else if (event.key === "ArrowUp") {
                 event.preventDefault();
+                keyboardNavRef.current = true;
                 setActiveIndex((index) =>
                   filtered.length === 0
                     ? 0
@@ -142,8 +174,7 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                 event.preventDefault();
                 if (activeAction) {
                   event.stopPropagation();
-                  onClose();
-                  activeAction.run();
+                  runAfterClose(activeAction.run);
                 }
               }
             }}
@@ -162,11 +193,19 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
         </div>
 
         {filtered.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-ink-subtle">
+          <p role="status" className="px-4 py-6 text-center text-sm text-ink-subtle">
             {dict.commands.empty}
           </p>
         ) : (
-          <ul role="listbox" id={listboxId} aria-label={dict.commands.paletteTitle} className="max-h-96 overflow-y-auto p-2">
+          <ul
+            role="listbox"
+            id={listboxId}
+            aria-label={dict.commands.paletteTitle}
+            onMouseMove={() => {
+              keyboardNavRef.current = false;
+            }}
+            className="max-h-96 overflow-y-auto p-2"
+          >
             {filtered.map((action, index) => (
               <li key={action.id}>
                 <button
@@ -174,11 +213,10 @@ export function CommandPalette({ dict, actions, onClose }: CommandPaletteProps) 
                   role="option"
                   id={optionId(action)}
                   aria-selected={index === activeIndex}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => {
-                    onClose();
-                    action.run();
+                  onMouseEnter={() => {
+                    if (!keyboardNavRef.current) setActiveIndex(index);
                   }}
+                  onClick={() => runAfterClose(action.run)}
                   className={cn(
                     "flex min-h-12 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors sm:min-h-11",
                     index === activeIndex

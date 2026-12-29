@@ -1,9 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { AlertCircle } from "lucide-react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { AlertCircle, Loader2 } from "lucide-react";
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -36,13 +38,31 @@ import {
   resolveUpdateBannerAnnouncement,
 } from "@/lib/liveStatus";
 
+function ModalLoadingFallback() {
+  const isKorean =
+    typeof document !== "undefined" &&
+    document.documentElement.lang.toLowerCase() === "ko";
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-4 pt-[10vh] backdrop-blur-sm sm:pt-[12vh]"
+    >
+      <div className="surface-modal flex w-full max-w-xl items-center justify-center gap-2 rounded-xl px-6 py-6 text-sm text-ink-muted">
+        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+        <span className="sr-only">{isKorean ? "불러오는 중…" : "Loading…"}</span>
+      </div>
+    </div>
+  );
+}
+
 const SourcesModal = dynamic(
   () => import("./SourcesModal").then((m) => m.SourcesModal),
-  { ssr: false }
+  { ssr: false, loading: () => <ModalLoadingFallback /> }
 );
 const CommandPalette = dynamic(
   () => import("./CommandPalette").then((m) => m.CommandPalette),
-  { ssr: false }
+  { ssr: false, loading: () => <ModalLoadingFallback /> }
 );
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
@@ -103,6 +123,10 @@ const COMPACT_CHROME_MEDIA_QUERY = "(max-width: 639px), (max-height: 480px)";
 const STROKE_TOP_BUFFER_PX = 16;
 const RESET_FILTERS_FOCUS_TARGETS = ["#feed-search", "#main-content"] as const;
 const UPDATE_BANNER_DISMISS_FOCUS_TARGETS = ["#main-content"] as const;
+const COPY_LINK_ERROR_TEXT = {
+  en: "Could not copy link to clipboard. Please try again.",
+  ko: "링크를 복사하지 못했습니다. 다시 시도해 주세요.",
+} as const;
 
 function mergeUniqueUpdates(
   existing: readonly ClientUpdateItem[],
@@ -393,6 +417,10 @@ export function UpdateFeedClient({
   const [dismissedBuildId, setDismissedBuildId] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState<"success" | "error" | null>(
+    null
+  );
+  const appRouter = useContext(AppRouterContext);
   const [chromeFocused, setChromeFocused] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>("system");
   const topChromeRef = useRef<HTMLDivElement | null>(null);
@@ -800,22 +828,37 @@ export function UpdateFeedClient({
     if (input instanceof HTMLElement) input.focus();
   }, []);
 
+  const handleOpenPalette = useCallback(() => {
+    if (!sourcesOpen) setPaletteOpen(true);
+  }, [sourcesOpen]);
+  const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
+
   useFeedShortcuts(
     {
-      onOpenPalette: () => setPaletteOpen(true),
+      onOpenPalette: handleOpenPalette,
       onFocusSearch: handleFocusSearch,
       onTrack: (track) => setActiveTrack(track),
       onRefresh: handleManualRefresh,
       onToggleAutoRefresh: handleToggleAutoRefresh,
     },
-    { paletteOpen }
+    { paletteOpen: sourcesOpen || paletteOpen }
   );
+
+  useEffect(() => {
+    if (!copyFeedback) return undefined;
+    const timer = window.setTimeout(() => setCopyFeedback(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [copyFeedback]);
 
   const commandActions = useMemo<CommandAction[]>(() => {
     const prefix = locale === "ko" ? "/ko" : "";
     const domainSegment = domain === "hardware" ? "compute" : "ai";
     const go = (path: string) => {
-      window.location.assign(path);
+      if (appRouter) {
+        appRouter.push(path);
+      } else if (typeof window !== "undefined") {
+        window.location.href = path;
+      }
     };
     return [
       {
@@ -892,9 +935,18 @@ export function UpdateFeedClient({
         id: "copy-link",
         label: dict.commands.actions.copyLink,
         run: () => {
-          if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-            void navigator.clipboard.writeText(window.location.href).catch(() => {});
+          if (
+            typeof navigator === "undefined" ||
+            typeof window === "undefined" ||
+            !navigator.clipboard?.writeText
+          ) {
+            setCopyFeedback("error");
+            return;
           }
+          void navigator.clipboard
+            .writeText(window.location.href)
+            .then(() => setCopyFeedback("success"))
+            .catch(() => setCopyFeedback("error"));
         },
       },
     ];
@@ -902,6 +954,7 @@ export function UpdateFeedClient({
     dict,
     domain,
     locale,
+    appRouter,
     handleFocusSearch,
     handleManualRefresh,
     handleToggleAutoRefresh,
@@ -1161,6 +1214,20 @@ export function UpdateFeedClient({
                   isLoadingPage && "opacity-60"
                 )}
               >
+                {items.length === 0 && isLoadingPage && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="flex items-center justify-center gap-2 py-12 text-sm text-ink-muted"
+                  >
+                    <Loader2
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin"
+                    />
+                    <span>{dict.loading.loadingUpdates}</span>
+                  </div>
+                )}
+
                 {items.map((item) =>
                   item.track === "rumor" && item.rumor ? (
                     <RumorCard
@@ -1270,7 +1337,7 @@ export function UpdateFeedClient({
           <CommandPalette
             dict={dict}
             actions={commandActions}
-            onClose={() => setPaletteOpen(false)}
+            onClose={handleClosePalette}
           />
         )}
 
@@ -1292,6 +1359,22 @@ export function UpdateFeedClient({
           politeness="assertive"
           data-testid="feed-live-alert"
         />
+        {copyFeedback && (
+          <div
+            role={copyFeedback === "error" ? "alert" : "status"}
+            data-testid="copy-link-feedback"
+            className={cn(
+              "fixed bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-lg px-4 py-2.5 text-sm font-medium shadow-raised",
+              copyFeedback === "error"
+                ? TONE_CLASS.negative
+                : TONE_CLASS.positive
+            )}
+          >
+            {copyFeedback === "error"
+              ? COPY_LINK_ERROR_TEXT[locale]
+              : dict.commands.actions.copied}
+          </div>
+        )}
       </div>
     </RelativeTimeProvider>
   );
