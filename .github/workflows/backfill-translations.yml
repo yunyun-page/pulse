@@ -1,0 +1,58 @@
+name: Backfill Korean Translations
+
+# One-off manual backfill for items saved without `translations.ko`.
+# Shares the scheduled-sync concurrency group so it never overlaps a sync run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Target domain (all = both)"
+        type: choice
+        options: [all, ai, hardware]
+        default: all
+      limit:
+        description: "Max items per domain (empty = all missing)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulse-scheduled-sync
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    name: Backfill Korean translations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run translation backfill
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_KV_NAMESPACE_ID: ${{ vars.CLOUDFLARE_KV_NAMESPACE_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BACKFILL_DOMAIN: ${{ inputs.domain }}
+          BACKFILL_LIMIT: ${{ inputs.limit }}
+        run: |
+          args=(--domain="$BACKFILL_DOMAIN")
+          if [ -n "$BACKFILL_LIMIT" ]; then
+            args+=(--limit="$BACKFILL_LIMIT")
+          fi
+          npm run backfill-translations -- "${args[@]}"
