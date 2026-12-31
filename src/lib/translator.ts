@@ -51,7 +51,6 @@ const TRANSLATION_SCHEMA: JsonBatchSchema = {
           "caveatKo",
         ],
       },
-      required: ["items"],
     },
   },
   required: ["items"],
@@ -139,9 +138,8 @@ function translationPayload(item: UpdateItem) {
 
 /**
  * Gemini model chain for translation: the high-RPD Lite model first (it is
- * low-complexity work), then the premium rumor-eval models as fallback.
- * Lite-only pinning proved fragile — when it rejects the batch schema the
- * whole translation pass silently produced English-only items.
+ * low-complexity work), then the premium rumor-eval models as fallback for
+ * quota/availability failures.
  */
 export const TRANSLATION_MODEL_CHAIN: string[] = [
   GEMINI_FINAL_FALLBACK_MODEL,
