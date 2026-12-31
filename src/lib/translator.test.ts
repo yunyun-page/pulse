@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { translateBatch, type LlmBatchCaller } from "./translator";
+import { TRANSLATION_MODEL_CHAIN, translateBatch, type LlmBatchCaller } from "./translator";
 import type { UpdateItem } from "./types";
 
 function makeItem(id: string, overrides: Partial<UpdateItem> = {}): UpdateItem {
@@ -56,8 +56,8 @@ describe("translateBatch", () => {
       },
     ]);
     const result = await translateBatch([makeItem("a")], { callBatch: caller });
-    // Translation is pinned to the high-RPD Lite model to preserve premium quota.
-    assert.deepEqual(chains, [["gemini-3.5-flash-lite"]]);
+    // Lite is tried first, with the premium chain as fallback.
+    assert.deepEqual(chains, [TRANSLATION_MODEL_CHAIN]);
     assert.equal(result.get("a")?.headline, "헤드라인 a");
     assert.deepEqual(result.get("a")?.summary, ["요약 a"]);
     assert.equal(result.get("a")?.claim, undefined);

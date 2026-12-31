@@ -1,4 +1,5 @@
 import {
+  DEFAULT_GEMINI_FALLBACK_MODELS,
   GEMINI_FINAL_FALLBACK_MODEL,
   RUMOR_BATCH_SIZE,
   callLlmJsonBatch,
@@ -137,12 +138,21 @@ function translationPayload(item: UpdateItem) {
 }
 
 /**
+ * Gemini model chain for translation: the high-RPD Lite model first (it is
+ * low-complexity work), then the premium rumor-eval models as fallback.
+ * Lite-only pinning proved fragile — when it rejects the batch schema the
+ * whole translation pass silently produced English-only items.
+ */
+export const TRANSLATION_MODEL_CHAIN: string[] = [
+  GEMINI_FINAL_FALLBACK_MODEL,
+  ...DEFAULT_GEMINI_FALLBACK_MODELS.filter((m) => m !== GEMINI_FINAL_FALLBACK_MODEL),
+];
+
+/**
  * Translate newly generated English items (official + signals) into Korean
- * via the shared LLM batch caller, in chunks of RUMOR_BATCH_SIZE. Translation
- * is pinned to the final-fallback Lite model (500 RPD): it is high-volume but
- * low-complexity, so it must not burn the 20 RPD premium models reserved for
- * rumor synthesis. Failures are silent by design: missing ids simply get no
- * `ko` bundle and the UI falls back to English for those items.
+ * via the shared LLM batch caller, in chunks of RUMOR_BATCH_SIZE. Failures
+ * are silent by design: missing ids simply get no `ko` bundle and the UI
+ * falls back to English for those items.
  */
 export async function translateBatch(
   items: readonly UpdateItem[],
@@ -168,7 +178,7 @@ export async function translateBatch(
       schemaName: "pulse_korean_translation",
       inputJsons,
       batchSize: RUMOR_BATCH_SIZE,
-      modelChain: [GEMINI_FINAL_FALLBACK_MODEL],
+      modelChain: TRANSLATION_MODEL_CHAIN,
       runtimeOptions: options.runtimeOptions,
     });
     results = batchResult.items;
