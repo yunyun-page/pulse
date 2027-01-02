@@ -670,6 +670,8 @@ function inferVendorFromText(source: SourceConfig, text: string): string {
     if (/\b(sk\s*hynix)\b/.test(lower)) return "SK Hynix";
     if (/\b(samsung)\b/.test(lower)) return "Samsung";
     if (/\b(micron)\b/.test(lower)) return "Micron";
+    if (/\b(aws|trainium|inferentia)\b/.test(lower)) return "AWS";
+    if (/\b(google\s*cloud|tpu|ironwood|trillium)\b/.test(lower)) return "Google";
     return source.vendor;
   }
 
@@ -683,6 +685,8 @@ function inferVendorFromText(source: SourceConfig, text: string): string {
   if (/\b(nvidia|cuda|blackwell|rubin)\b/.test(lower)) return "NVIDIA";
   if (/\b(hugging\s*face)\b/.test(lower)) return "Hugging Face";
   if (/\b(mistral)\b/.test(lower)) return "Mistral";
+  if (/\b(github\s*copilot|copilot)\b/.test(lower)) return "GitHub";
+  if (/\b(pytorch)\b/.test(lower)) return "PyTorch";
   return source.vendor;
 }
 

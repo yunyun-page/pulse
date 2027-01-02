@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { SOURCES } from "./sources";
 import {
   buildVendorHubs,
   findVendorHub,
@@ -66,4 +67,15 @@ test("getVendorHomepage resolves official vendor sites and ignores unknown vendo
   assert.equal(getVendorHomepage(" hugging face "), "https://huggingface.co");
   assert.equal(getVendorHomepage("llama.cpp"), "https://github.com/ggml-org/llama.cpp");
   assert.equal(getVendorHomepage("Unknown Vendor"), null);
+});
+
+test("every enabled official vendor in SOURCES has a mapped homepage", () => {
+  const officialVendors = new Set(
+    SOURCES.filter((s) => s.enabled && s.track === "official").map((s) => s.vendor)
+  );
+  for (const vendor of officialVendors) {
+    const homepage = getVendorHomepage(vendor);
+    assert.ok(homepage, `Missing VENDOR_HOMEPAGES entry for official vendor: ${vendor}`);
+    assert.match(homepage, /^https:\/\//);
+  }
 });

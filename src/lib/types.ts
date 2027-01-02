@@ -82,11 +82,14 @@ export interface SourceConfig {
   enabled: boolean;
   aiFilter?: boolean;
   topicFilter?: "ai" | "hardware";
-  /** Optional per-source fetch overrides (headers/timeout) for flaky upstreams. */
+  /** Optional per-source fetch overrides (headers/timeout/size limit) for flaky or large upstreams. */
   headers?: Record<string, string>;
   timeoutMs?: number;
+  maxBytes?: number;
   /** Optional minimum collection interval in minutes (defaults to the scheduler tick). */
   pollIntervalMinutes?: number;
+  /** Optional article link path prefix for html_changelog sources (defaults to /changelog). */
+  articleHrefPrefix?: string;
 }
 
 export interface RawCandidate {
