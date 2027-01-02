@@ -7,10 +7,13 @@ import { performance } from "node:perf_hooks";
 import { gzipSync } from "node:zlib";
 import { XMLParser } from "fast-xml-parser";
 import {
+  AI_TOPIC_REGEX,
   collectFromSource,
   DEFAULT_MAX_RESPONSE_BYTES,
   fetchText,
   formatPricePerMillion,
+  HARD_MAX_RESPONSE_BYTES,
+  HARDWARE_TOPIC_REGEX,
   isBlockedIp,
   MAX_RESPONSE_BYTES,
   parseRssOrAtomFeed,
@@ -2031,4 +2034,97 @@ test("loopback redirect SSRF verification: internal server receives zero hits an
       ),
     ]);
   }
+});
+
+test("topic regexes avoid Silicon Valley false positives and match expanded AI/hardware terms", () => {
+  assert.equal(HARDWARE_TOPIC_REGEX.test("Silicon Valley's obsession with AI looks like religion"), false);
+  assert.equal(HARDWARE_TOPIC_REGEX.test("Apple Silicon M4 Max unified memory benchmark"), true);
+  assert.equal(HARDWARE_TOPIC_REGEX.test("TSMC 2nm CoWoS packaging capacity"), true);
+  assert.equal(HARDWARE_TOPIC_REGEX.test("AWS Trainium3 server rack efficiency"), true);
+  assert.equal(HARDWARE_TOPIC_REGEX.test("DDR5 CXL memory expansion cards"), true);
+
+  assert.equal(AI_TOPIC_REGEX.test("Introducing Claude Opus 5.6 and Sonnet 5.6"), true);
+  assert.equal(AI_TOPIC_REGEX.test("DeepSeek reasoning benchmarks"), true);
+  assert.equal(AI_TOPIC_REGEX.test("GitHub Copilot workspace update"), true);
+});
+
+test("collectFromSource html_changelog handles nested <article>, plain <time>, and wrapping heading anchors", async () => {
+  const html = `<!doctype html><html><body>
+    <article data-page-top-spacer="condensed">
+      <h1>News</h1>
+      <article class="featured">
+        <header><p><a href="/news/announcements">Announcements</a></p><time>Dec 21, 2026</time></header>
+        <a href="/claude-opus-5-6-and-sonnet-5-6"><h2>Introducing Claude Opus 5.6</h2></a>
+        <p>More intelligent models for coding and analysis.</p>
+      </article>
+      <article class="tile">
+        <header><p><a href="/engineering">Engineering</a></p><time>Nov 25, 2026</time></header>
+        <a href="/research/migrating-api-to-rust"><h2>Migrating our Messages API to Rust</h2></a>
+        <p>How we migrated our Messages API from Python to Rust.</p>
+      </article>
+    </article>
+  </body></html>`;
+
+  const source: SourceConfig = {
+    id: "anthropic-news",
+    name: "Anthropic News",
+    vendor: "Anthropic",
+    url: "https://www.anthropic.com/news",
+    type: "html_changelog",
+    track: "official",
+    defaultAudiences: ["general", "developer"],
+    defaultCategory: "new_model",
+    enabled: true,
+  };
+
+  await withMockFetch(
+    async () => new Response(html, { status: 200, headers: { "Content-Type": "text/html" } }),
+    async () => {
+      const out = await collectFromSource(source, undefined, 5);
+      assert.equal(out.candidates.length, 2);
+      assert.equal(out.candidates[0].title, "Introducing Claude Opus 5.6");
+      assert.equal(out.candidates[0].url, "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6");
+      assert.equal(out.candidates[0].publishedAt.slice(0, 10), "2026-12-21");
+      assert.equal(out.candidates[1].title, "Migrating our Messages API to Rust");
+      assert.equal(out.candidates[1].url, "https://www.anthropic.com/research/migrating-api-to-rust");
+      assert.equal(out.candidates[1].publishedAt.slice(0, 10), "2026-11-25");
+    }
+  );
+});
+
+test("SourceConfig.maxBytes allows responses over 5MB up to HARD_MAX_RESPONSE_BYTES and blocks above it", async () => {
+  const padSize = DEFAULT_MAX_RESPONSE_BYTES + 200_000;
+  const bigRss = `<?xml version="1.0"?><rss version="2.0"><channel><title>Big</title><item><title>AI Launch</title><link>https://example.com/big</link><description>${"x".repeat(padSize)}</description></item></channel></rss>`;
+
+  const allowedSource: SourceConfig = {
+    ...makeSource("rss"),
+    maxBytes: 8 * 1024 * 1024,
+  };
+
+  await withMockFetch(
+    async () => new Response(bigRss, { status: 200, headers: { "Content-Type": "application/rss+xml" } }),
+    async () => {
+      const out = await collectFromSource(allowedSource, undefined, 5);
+      assert.equal(out.candidates.length, 1);
+    }
+  );
+
+  const overCapSource: SourceConfig = {
+    ...makeSource("rss"),
+    maxBytes: HARD_MAX_RESPONSE_BYTES * 2,
+  };
+
+  await withMockFetch(
+    async () =>
+      new Response("", {
+        status: 200,
+        headers: { "Content-Length": String(HARD_MAX_RESPONSE_BYTES + 1) },
+      }),
+    async () => {
+      await assert.rejects(
+        () => collectFromSource(overCapSource, undefined, 5),
+        /Response too large/
+      );
+    }
+  );
 });

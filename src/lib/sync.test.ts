@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getSourcesByDomain } from "./sources";
 import { readSnapshots, readStore } from "./storage";
-import { isSourceDue, runSync } from "./sync";
+import {
+  isSourceDue,
+  isTransientCollectionError,
+  mapWithConcurrency,
+  runSync,
+} from "./sync";
 import type { SourceSnapshot, StoreData } from "./types";
 
 const VALID_RSS = `<?xml version="1.0" encoding="UTF-8"?>
@@ -327,5 +332,106 @@ test("runSync migrates legacy snapshots, preserves seenIds on error only for ope
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
+  }
+});
+
+test("isTransientCollectionError classifies transient server/network failures only", () => {
+  assert.equal(isTransientCollectionError(new Error("HTTP 500 Internal Server Error")), true);
+  assert.equal(isTransientCollectionError(new Error("HTTP 503 Service Unavailable")), true);
+  assert.equal(isTransientCollectionError(new Error("fetch failed")), true);
+  const timeoutErr = new Error("The operation was aborted due to timeout");
+  timeoutErr.name = "TimeoutError";
+  assert.equal(isTransientCollectionError(timeoutErr), true);
+
+  assert.equal(isTransientCollectionError(new Error("HTTP 404 Not Found")), false);
+  assert.equal(isTransientCollectionError(new Error("HTTP 429 Too Many Requests")), false);
+  assert.equal(isTransientCollectionError(new Error("Blocked private or reserved IP address: 127.0.0.1")), false);
+  assert.equal(isTransientCollectionError(new Error("Unrecognized RSS/Atom XML root")), false);
+});
+
+test("mapWithConcurrency enforces concurrency limit and preserves result order", async () => {
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const items = [10, 20, 30, 40, 50, 60];
+
+  const results = await mapWithConcurrency(items, 2, async (item, idx) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, idx % 2 === 0 ? 15 : 5));
+    inFlight--;
+    if (item === 40) throw new Error("boom");
+    return item * 2;
+  });
+
+  assert.ok(maxInFlight <= 2, `Expected maxInFlight <= 2, got ${maxInFlight}`);
+  assert.equal(results.length, items.length);
+  assert.deepEqual(
+    results.map((r) => (r.status === "fulfilled" ? r.value : "ERR")),
+    [20, 40, 60, "ERR", 100, 120]
+  );
+});
+
+test("runSync retries transient 503 once and recovers to ok", async () => {
+  const tempDir = mkdtempSync(path.join(tmpdir(), "pulse-sync-retry-test-"));
+  const originalCwd = process.cwd();
+  const originalFetch = globalThis.fetch;
+  const savedEnv = {
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_KV_NAMESPACE_ID: process.env.CLOUDFLARE_KV_NAMESPACE_ID,
+    CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  };
+
+  delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.CLOUDFLARE_KV_NAMESPACE_ID;
+  delete process.env.CLOUDFLARE_API_TOKEN;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+
+  const officialSources = getSourcesByDomain("ai").filter(
+    (s) => s.enabled && s.track === "official"
+  );
+  const flakySource = officialSources[0];
+  let flakyAttempts = 0;
+
+  globalThis.fetch = (async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === flakySource.url) {
+      flakyAttempts++;
+      if (flakyAttempts === 1) {
+        return new Response("Service Unavailable", {
+          status: 503,
+          statusText: "Service Unavailable",
+        });
+      }
+      return new Response(VALID_RSS, { status: 200 });
+    }
+    return new Response(null, { status: 304, statusText: "Not Modified" });
+  }) as typeof globalThis.fetch;
+
+  try {
+    process.chdir(tempDir);
+    const result = await runSync({
+      domain: "ai",
+      track: "official",
+      useLlm: false,
+      maxTranslationsPerSync: 0,
+      maxRetries: 1,
+      retryDelayMs: 1,
+    });
+    const report = result.reports.find((r) => r.sourceId === flakySource.id);
+    assert.ok(report);
+    assert.equal(flakyAttempts, 2);
+    assert.equal(report.status, "ok");
+    assert.equal(report.fetchedCount, 1);
+  } finally {
+    process.chdir(originalCwd);
+    globalThis.fetch = originalFetch;
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    rmSync(tempDir, { recursive: true, force: true });
   }
 });

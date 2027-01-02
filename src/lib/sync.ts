@@ -40,6 +40,12 @@ export interface RunSyncOptions {
   /** Cap on Korean translations generated per sync run. */
   maxTranslationsPerSync?: number;
   useLlm?: boolean;
+  /** Maximum number of sources collected concurrently. */
+  concurrency?: number;
+  /** Maximum retries on transient errors (5xx / network timeout). */
+  maxRetries?: number;
+  /** Delay between retry attempts in milliseconds. */
+  retryDelayMs?: number;
   /** @deprecated Use maxLlmRumors instead. */
   maxGeminiRumors?: number;
   /** @deprecated Use useLlm instead. */
@@ -50,6 +56,74 @@ const MAX_OFFICIAL_ITEMS = 150;
 const MAX_RUMOR_ITEMS = 100;
 const MAX_UPGRADE_RUMORS_PER_SYNC = 12;
 const RECENT_RUMOR_WINDOW_MS = 72 * 60 * 60 * 1000;
+export const DEFAULT_COLLECT_CONCURRENCY = 6;
+export const DEFAULT_COLLECT_MAX_RETRIES = 1;
+export const DEFAULT_COLLECT_RETRY_DELAY_MS = 200;
+
+const TRANSIENT_ERROR_PATTERN =
+  /\bHTTP 5\d\d\b|TimeoutError|AbortError|timed out|fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|UND_ERR_/i;
+
+export function isTransientCollectionError(err: unknown): boolean {
+  const name = err instanceof Error ? err.name : "";
+  const message = err instanceof Error ? err.message : String(err);
+  return TRANSIENT_ERROR_PATTERN.test(`${name} ${message}`);
+}
+
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<PromiseSettledResult<R>[]> {
+  const results = new Array<PromiseSettledResult<R>>(items.length);
+  if (items.length === 0) return results;
+
+  const workerCount = Math.min(items.length, Math.max(1, Math.floor(concurrency)));
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (true) {
+      const idx = nextIndex++;
+      if (idx >= items.length) return;
+      try {
+        results[idx] = {
+          status: "fulfilled",
+          value: await worker(items[idx], idx),
+        };
+      } catch (reason) {
+        results[idx] = {
+          status: "rejected",
+          reason,
+        };
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
+async function collectWithRetry(
+  source: SourceConfig,
+  prevSnapshot: SourceSnapshot | undefined,
+  limit: number,
+  maxRetries: number,
+  retryDelayMs: number
+) {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await collectFromSource(source, prevSnapshot, limit);
+    } catch (err) {
+      if (attempt >= maxRetries || !isTransientCollectionError(err)) {
+        throw err;
+      }
+      attempt++;
+      if (retryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      }
+    }
+  }
+}
 
 /**
  * Sources may declare a minimum collection interval (`pollIntervalMinutes`)
@@ -170,6 +244,9 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
   const useLlm = options.useLlm ?? options.useGemini ?? true;
   const maxTranslations =
     options.maxTranslationsPerSync ?? MAX_TRANSLATIONS_PER_SYNC;
+  const concurrency = options.concurrency ?? DEFAULT_COLLECT_CONCURRENCY;
+  const maxRetries = Math.max(0, options.maxRetries ?? DEFAULT_COLLECT_MAX_RETRIES);
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? DEFAULT_COLLECT_RETRY_DELAY_MS);
 
   const [store, snapshots] = await Promise.all([
     readStore(domain),
@@ -202,14 +279,22 @@ async function runSyncInternal(options: RunSyncOptions = {}): Promise<SyncResult
       isSourceDue(s, snapshots[s.id], nowMs)
   );
 
-  const settled = await Promise.allSettled(
-    targetSources.map(async (source) => {
+  const settled = await mapWithConcurrency(
+    targetSources,
+    concurrency,
+    async (source) => {
       const perSourceLimit =
         limitPerSource ?? (source.track === "official" ? officialLimit : rumorLimit);
       const startedAt = Date.now();
-      const output = await collectFromSource(source, snapshots[source.id], perSourceLimit);
+      const output = await collectWithRetry(
+        source,
+        snapshots[source.id],
+        perSourceLimit,
+        maxRetries,
+        retryDelayMs
+      );
       return { source, output, durationMs: Date.now() - startedAt };
-    })
+    }
   );
 
   const reportBySourceId = new Map<string, SyncSourceReport>(

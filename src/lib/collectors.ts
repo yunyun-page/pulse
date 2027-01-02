@@ -11,11 +11,11 @@ const REQUEST_HEADERS = {
   Accept: "application/rss+xml, application/atom+xml, application/xml, application/json, text/html, */*",
 };
 
-const AI_TOPIC_REGEX =
-  /\b(ai|llm|openai|gpt-?\d|chatgpt|anthropic|claude|gemini|deepmind|deepseek|xai|grok|cursor|mistral|llama|qwen|ollama|nvidia|hugging\s*face|diffusion|agentic|mcp|inference|transformer)\b/i;
+export const AI_TOPIC_REGEX =
+  /\b(ai|llm|openai|gpt-?\d|chatgpt|anthropic|claude|opus|sonnet|gemini|deepmind|deepseek|xai|grok|cursor|mistral|llama|qwen|kimi|glm|codex|ollama|vllm|sglang|gguf|nvidia|hugging\s*face|diffusion|agentic|mcp|inference|transformer|multimodal|rlhf|reasoning|o[34](?:-mini|-pro)?|copilot)\b/i;
 
-const HARDWARE_TOPIC_REGEX =
-  /\b(gpu|vram|blackwell|rubin|hopper|b200|gb200|b300|rtx|radeon|instinct|mi3\d\d|mi4\d\d|cuda|rocm|epyc|ryzen|xeon|apple\s*silicon|m[3-9]\s*(pro|max|ultra)?|mac\s*(studio|mini|pro|book)|unified\s*memory|mlx|npu|tpu|trainium|asic|hbm\d*|gddr\d*|tsmc|2nm|3nm|cowos|wafer|foundry|pcie|nvlink|infiniband|tensorrt|openvino|sglang|quantiz\w*|workstation|dgx|chip|silicon|semiconductor|fp4|fp8)\b/i;
+export const HARDWARE_TOPIC_REGEX =
+  /\b(gpu|vram|blackwell|rubin|vera|hopper|b200|gb200|b300|rtx|radeon|instinct|mi3\d\d|mi4\d\d|cuda|rocm|epyc|ryzen|xeon|gaudi|core\s*ultra|apple\s*silicon|m[3-9]\s*(?:pro|max|ultra)?|mac\s*(?:studio|mini|pro|book)|unified\s*memory|mlx|npu|tpu|trainium|inferentia|asic|fpga|hbm\d*|gddr\d*|ddr5|nvme|cxl|tsmc|2nm|3nm|cowos|wafer|foundry|pcie|nvlink|infiniband|rdma|tensorrt|openvino|sglang|quantiz\w*|workstation|dgx|datacenter|data\s*center|server|rack|liquid\s*cooling|arm|neoverse|risc-?v|snapdragon|chip(?:let|s)?|silicon(?!\s+valley)|semiconductor|fp4|fp8)\b/i;
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -118,6 +118,7 @@ function buildNotModifiedOutput(
 }
 
 export const DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
+export const HARD_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
 export const MAX_RESPONSE_BYTES = DEFAULT_MAX_RESPONSE_BYTES;
 export const MAX_HTML_CHANGELOG_CHARS = 500_000;
 
@@ -188,10 +189,15 @@ export interface FetchTextOptions {
 }
 
 function sourceFetchOptions(source: SourceConfig): FetchTextOptions | undefined {
-  if (!source.headers && source.timeoutMs === undefined) return undefined;
+  if (!source.headers && source.timeoutMs === undefined && source.maxBytes === undefined) {
+    return undefined;
+  }
   const options: FetchTextOptions = {};
   if (source.headers) options.headers = source.headers;
   if (source.timeoutMs !== undefined) options.timeoutMs = source.timeoutMs;
+  if (source.maxBytes !== undefined) {
+    options.maxBytes = Math.max(1, Math.min(source.maxBytes, HARD_MAX_RESPONSE_BYTES));
+  }
   return options;
 }
 
@@ -836,6 +842,98 @@ function extractFirstHeading(block: string): string | null {
   return null;
 }
 
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Extract innermost (leaf) <article> inner HTML blocks in a single linear O(N) pass.
+ * Handles nested <article> layouts (e.g. Anthropic News/Engineering) safely.
+ */
+function extractLeafArticleBlocks(html: string, lowerHtml: string): string[] {
+  const stack: Array<{ contentStart: number; hasChild: boolean }> = [];
+  const results: string[] = [];
+  let pos = 0;
+
+  while (pos < lowerHtml.length) {
+    const nextOpen = lowerHtml.indexOf("<article", pos);
+    const nextClose = lowerHtml.indexOf("</article>", pos);
+
+    if (nextOpen !== -1 && (nextClose === -1 || nextOpen < nextClose)) {
+      const afterOpen = nextOpen + 8;
+      if (afterOpen < lowerHtml.length && isWordCharCode(lowerHtml.charCodeAt(afterOpen))) {
+        pos = afterOpen;
+        continue;
+      }
+      const openTagEnd = html.indexOf(">", afterOpen);
+      if (openTagEnd === -1) break;
+      if (stack.length > 0) {
+        stack[stack.length - 1].hasChild = true;
+      }
+      stack.push({ contentStart: openTagEnd + 1, hasChild: false });
+      pos = openTagEnd + 1;
+    } else if (nextClose !== -1) {
+      const frame = stack.pop();
+      if (frame && !frame.hasChild) {
+        results.push(html.slice(frame.contentStart, nextClose));
+      }
+      pos = nextClose + 10;
+    } else {
+      break;
+    }
+  }
+
+  return results;
+}
+
+function extractArticleHref(block: string, source: SourceConfig): string {
+  if (source.articleHrefPrefix) {
+    const escaped = escapeRegExp(source.articleHrefPrefix);
+    const prefixRe = new RegExp(`\\bhref=["'](${escaped}[^"'#?]*)["']`, "i");
+    const match = block.match(prefixRe);
+    if (match?.[1]) return match[1];
+  }
+
+  if (source.url.toLowerCase().includes("/changelog")) {
+    const changelogMatch = block.match(/\bhref=["']([^"']*\/changelog[^"']*)["']/i);
+    if (changelogMatch?.[1]) return changelogMatch[1];
+  }
+
+  const wrappingHeadingMatch = block.match(
+    /<a\b[^<>]*\bhref=["']([^"'#][^"']*)["'][^<>]*>\s*<h[1-3]\b/i
+  );
+  if (wrappingHeadingMatch?.[1]) return wrappingHeadingMatch[1];
+
+  const insideHeadingMatch = block.match(
+    /<h[1-3]\b[^<>]*>\s*<a\b[^<>]*\bhref=["']([^"'#][^"']*)["']/i
+  );
+  if (insideHeadingMatch?.[1]) return insideHeadingMatch[1];
+
+  const anyHrefMatch = block.match(/\bhref=["']([^"'#][^"']*)["']/i);
+  if (anyHrefMatch?.[1]) return anyHrefMatch[1];
+
+  return source.url;
+}
+
+function extractArticleDate(block: string): string | undefined {
+  const attrMatch = block.match(/<time\b[^<>]*\bdatetime=["']([^"']+)["'][^<>]*>/i);
+  if (attrMatch?.[1]) return attrMatch[1];
+
+  const textMatch = block.match(/<time\b[^<>]*>([^<>]{3,60})<\/time>/i);
+  if (textMatch?.[1]) {
+    const raw = compactWhitespace(textMatch[1]);
+    if (!raw) return undefined;
+    // Append UTC for date-only plain text (e.g. "Dec 21, 2026") so parsing is timezone-independent.
+    if (!/(?:[zZ]|[+-]\d{2}:?\d{2}|\b(?:UTC|GMT)\b|\d{1,2}:\d{2})/.test(raw)) {
+      const utcCandidate = `${raw} UTC`;
+      if (!Number.isNaN(Date.parse(utcCandidate))) return utcCandidate;
+    }
+    return raw;
+  }
+
+  return undefined;
+}
+
 async function collectHtmlChangelog(
   source: SourceConfig,
   prevSnapshot: SourceSnapshot | undefined,
@@ -861,50 +959,39 @@ async function collectHtmlChangelog(
   const candidates: RawCandidate[] = [];
   const seenUrls = new Set<string>();
 
-  // Strategy 1: Parse <article> blocks commonly used by Cursor Changelog and similar sites.
-  let pos = 0;
-  while (pos < html.length && candidates.length < limit) {
-    const openIdx = lowerHtml.indexOf("<article", pos);
-    if (openIdx === -1) break;
-    const afterOpen = openIdx + 8;
-    if (afterOpen < lowerHtml.length && isWordCharCode(lowerHtml.charCodeAt(afterOpen))) {
-      pos = afterOpen;
-      continue;
-    }
-    const openTagEnd = html.indexOf(">", afterOpen);
-    if (openTagEnd === -1) break;
-    const closeIdx = lowerHtml.indexOf("</article>", openTagEnd + 1);
-    if (closeIdx === -1) break;
+  // Strategy 1: Parse leaf <article> blocks (supports nested layouts such as Anthropic News).
+  const articleBlocks = extractLeafArticleBlocks(html, lowerHtml);
+  for (const block of articleBlocks) {
+    if (candidates.length >= limit) break;
 
-    const block = html.slice(openTagEnd + 1, closeIdx);
-    pos = closeIdx + 10;
-
-    const hrefMatch = block.match(/href=["']([^"']*\/changelog[^"']*)["']/i);
     const headingHtml = extractFirstHeading(block);
-    const timeMatch = block.match(/<time\b[^<>]*datetime=["']([^"']+)["'][^<>]*>/i);
-
     const title = compactWhitespace(stripHtml(headingHtml ?? ""));
     if (!title) continue;
 
-    const rawHref = hrefMatch?.[1] ?? "/changelog";
+    const rawHref = extractArticleHref(block, source);
     const resolvedUrl = sanitizeHttpUrl(rawHref, source.url, source.url);
 
     if (seenUrls.has(resolvedUrl + title)) continue;
     seenUrls.add(resolvedUrl + title);
 
+    const rawDate = extractArticleDate(block);
     const rawText = stripHtml(block).slice(0, 2200);
     candidates.push({
       externalId: `${source.id}:${sha256(resolvedUrl + "::" + title).slice(0, 20)}`,
       title,
       url: resolvedUrl,
-      publishedAt: toIsoDate(timeMatch?.[1]),
+      publishedAt: toIsoDate(rawDate),
       rawText: rawText || title,
       contentHash: sha256(`${title}\n${rawText}`),
     });
   }
 
-  // Strategy 2: Parse changelog anchor links if <article> tags are absent.
+  // Strategy 2: Parse anchor links matching articleHrefPrefix (or /changelog/) if <article> tags are absent.
   if (candidates.length === 0) {
+    const linkPrefix = source.articleHrefPrefix ?? "/changelog/";
+    const escapedPrefix = escapeRegExp(linkPrefix);
+    const linkHrefRegex = new RegExp(`\\bhref=["'](${escapedPrefix}[^"'#?]+)["']`, "i");
+
     let linkPos = 0;
     while (linkPos < html.length && candidates.length < limit) {
       const openIdx = lowerHtml.indexOf("<a", linkPos);
@@ -918,7 +1005,7 @@ async function collectHtmlChangelog(
       if (openTagEnd === -1) break;
 
       const openTag = html.slice(openIdx, openTagEnd + 1);
-      const hrefMatch = openTag.match(/\bhref=["'](\/changelog\/[^"'#?]+)["']/i);
+      const hrefMatch = openTag.match(linkHrefRegex);
       if (!hrefMatch) {
         linkPos = openTagEnd + 1;
         continue;

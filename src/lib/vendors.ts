@@ -86,6 +86,13 @@ const VENDOR_HOMEPAGES: Record<string, string> = {
   apple: "https://www.apple.com",
   intel: "https://www.intel.com",
   sglang: "https://sglang.ai",
+  mistral: "https://mistral.ai",
+  meta: "https://ai.meta.com",
+  github: "https://github.com",
+  mcp: "https://modelcontextprotocol.io",
+  opencode: "https://opencode.ai",
+  pytorch: "https://pytorch.org",
+  aws: "https://aws.amazon.com/ai/",
 };
 
 /** Official homepage for a monitored vendor, used by the footer's external links. */
